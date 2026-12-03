@@ -123,6 +123,7 @@ function SessionChat({
       }}
       loading={status === "submitted" || status === "streaming"}
       interruptible={status === "submitted" || status === "streaming"}
+      inputDisabled={status === "submitted" || status === "streaming"}
       inputReplacement={
         approval ? (
           <ApprovalCard
