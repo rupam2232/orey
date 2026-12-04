@@ -11,19 +11,20 @@
   <a href="https://github.com/sponsors/rupam2232"><img src="https://img.shields.io/badge/sponsor-rupam2232-ea4aaa?logo=github-sponsors" alt="Sponsor"/></a>
 </p>
 
-Orey is a terminal-native AI coding agent for understanding repositories, planning implementation work, and making changes with explicit approval.
+Orey is a terminal-native AI coding agent for understanding repositories, planning implementation work, and making changes you can review directly in chat.
 
-It combines read-only codebase intelligence, structured planning, and an agent that can inspect files, edit code, and execute approved commands.
+It combines read-only codebase intelligence, structured planning, and an agent that can inspect files, apply edits, and run shell commands or direct URL requests only after approval.
 
 ## Highlights
 
 - Terminal-first workflow built with OpenTUI.
-- Agent mode for repository work with approval-gated actions.
+- Agent mode with inline file-change diffs and per-action revert.
+- Approval prompts before shell commands and direct URL requests.
 - Plan mode for structured implementation planning.
 - Ask mode for read-only codebase questions.
 - OpenRouter model selection from inside the terminal UI.
 - Supports multiple themes with live preview and persistent selection.
-- Optional Firecrawl web search, crawling, and URL fetching.
+- Optional Firecrawl web search and crawling.
 - Persistent local sessions and configuration under `~/.orey`.
 - Native binaries for Linux, macOS, and Windows.
 
@@ -127,7 +128,7 @@ Orey includes three focused modes:
 
 | Mode | Use it for |
 |------|------------|
-| **Agent** | Inspect files, propose edits, and run commands with approval |
+| **Agent** | Inspect files, apply edits, and run shell commands with approval |
 | **Plan** | Turn a goal into a short, structured implementation plan |
 | **Ask** | Ask read-only questions about a repository |
 
@@ -165,16 +166,22 @@ Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys), then conf
 
 Orey retrieves the available models from OpenRouter so you can choose the model used by the application.
 
+## Reviewing Agent Changes
+
+File and folder mutations are applied immediately. Orey shows each mutation as a tool call in chat, with its diff or result available by expanding the entry. Use **Revert** beside an individual file or folder change to undo that action. Revert history stays in memory while Orey is open; after restarting the app, previous changes remain visible in chat but can no longer be reverted.
+
+Before running a shell command or making a direct URL request, Orey displays an approval card with the command and working directory, or the HTTP method and URL. You can allow that request once or reject it.
+
 ## Web Access
 
-Web access is optional and disabled by default. It adds web search, crawling, and URL fetching through [Firecrawl](https://www.firecrawl.dev/).
+Web search and crawling are optional and use [Firecrawl](https://www.firecrawl.dev/). Configure a Firecrawl API key using the steps below.
 
 1. Create a Firecrawl API key.
 2. Open `/web` in Orey.
 3. Enter the key.
-4. Press `Alt+W` to enable or disable web access.
+4. Press `Alt+W` to enable or disable web search and crawling.
 
-Without a Firecrawl key, Orey continues to work for local codebase tasks.
+The `fetch_url` tool is separate from Firecrawl: it makes a direct HTTP request and asks for your approval before each request. Redirects are followed after approval. It does not require Firecrawl to be configured.
 
 ## CLI Options
 
@@ -196,7 +203,8 @@ Privacy is a core part of Orey:
 - **No Orey backend:** Orey does not send your data to an Orey-owned server, private database, or hosted storage service.
 - **No tracking:** Orey does not include analytics, telemetry, or usage tracking.
 - **Explicit model requests:** Repository content and prompts leave your machine only when they are needed for a request to the AI model you selected. Model providers then handles that data under its own policies.
-- **Optional web requests:** Web search, crawling, and URL fetching are disabled by default. When enabled, those requests use your Firecrawl account and are subject to Firecrawl's policies.
+- **Firecrawl requests:** Web search and crawling use your Firecrawl account and are subject to Firecrawl's policies.
+- **Direct URL requests:** `fetch_url` contacts the requested site directly after you approve each request. Redirects are followed, and the destination site may receive the request.
 
 Orey does not silently collect or retain your project data. Keep `~/.orey/config.json` private because it contains your API credentials.
 
