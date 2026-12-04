@@ -61,6 +61,7 @@ export function SessionShell({
         flexDirection="row"
         alignItems="center"
         justifyContent="space-between"
+        flexShrink={0}
       >
         <box flexDirection="row" alignItems="center" gap={2}>
           {loading ? (

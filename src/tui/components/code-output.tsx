@@ -30,7 +30,7 @@ function filetypeFor(path: string): string | undefined {
 export function CodeOutput({ type, path, patch }: Props) {
   if (type === "create_folder") {
     return (
-      <box>
+      <box paddingLeft={1}>
         <text attributes={TextAttributes.DIM}>Created folder: {path}</text>
       </box>
     );
