@@ -14,6 +14,7 @@ type Props = {
   inputDisabled?: boolean;
   loading?: boolean;
   interruptible?: boolean;
+  inputReplacement?: ReactNode;
 };
 
 export function SessionShell({
@@ -22,6 +23,7 @@ export function SessionShell({
   inputDisabled = false,
   loading = false,
   interruptible = false,
+  inputReplacement,
 }: Props) {
   const { mode } = usePromptConfig();
   const { colors } = useTheme();
@@ -41,36 +43,38 @@ export function SessionShell({
       paddingX={2}
       gap={1}
     >
-      <scrollbox flexGrow={1} width="100%" stickyScroll stickyStart="bottom" scrollbarOptions={{ visible: false }}>
+      <scrollbox
+        flexGrow={1}
+        width="100%"
+        stickyScroll
+        stickyStart="bottom"
+        scrollbarOptions={{ visible: false }}
+      >
         <box>{cleanChildren}</box>
       </scrollbox>
       <box flexShrink={0}>
-        <TextArea onSubmit={onSubmit} disabled={inputDisabled} />
+        {inputReplacement ?? (
+          <TextArea onSubmit={onSubmit} disabled={inputDisabled} />
+        )}
       </box>
       <box
-        width="100%"
-        gap={2}
+        flexDirection="row"
+        alignItems="center"
+        justifyContent="space-between"
+        flexShrink={0}
       >
-        <box
-          flexDirection="row"
-          alignItems="center"
-          justifyContent="space-between"
-        >
-          <box
-          flexDirection="row"
-          alignItems="center"
-            gap={2}>
-            {loading ? (
-              <>
-                <Spinner mode={mode} />
-                {interruptible ? <text>esc to interrupt</text> : null}
-              </>
-            ) : <text attributes={TextAttributes.DIM}>{process.cwd()}</text>}
-          </box>
-          <text attributes={TextAttributes.DIM}>v{version}</text>
+        <box flexDirection="row" alignItems="center" gap={2}>
+          {loading ? (
+            <>
+              <Spinner mode={mode} />
+              {interruptible ? <text>esc to interrupt</text> : null}
+            </>
+          ) : (
+            <text attributes={TextAttributes.DIM}>{process.cwd()}</text>
+          )}
         </box>
+        <text attributes={TextAttributes.DIM}>v{version}</text>
       </box>
     </box>
   );
 }
-

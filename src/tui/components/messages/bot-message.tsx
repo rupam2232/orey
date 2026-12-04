@@ -4,6 +4,8 @@ import type { BoxRenderable } from "@opentui/core";
 import type { ModeType, MessagePart } from "@/types";
 import { Markdown } from "../markdown";
 import { useTerminalDimensionsContext } from "@/tui/providers/terminal-dimensions";
+import { CodeOutput } from "../code-output";
+import { useTheme } from "@/tui/providers/theme";
 
 const WIDE_CHAR_RANGES =
   "\u1100-\u115F" +
@@ -54,15 +56,31 @@ function formatToolName(name: string): string {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-function formatToolArgs(tc: Extract<MessagePart, { type: "tool-call" }>): string {
+function formatToolArgs(
+  tc: Extract<MessagePart, { type: "tool-call" }>,
+): string {
   if (!tc.args || typeof tc.args !== "object") return String(tc.args ?? "");
-  const entries = Object.entries(tc.args as Record<string, unknown>);
-  return entries
+  const args = tc.args as Record<string, unknown>;
+  const mutationTools = new Set([
+    "create_file",
+    "modify_file",
+    "delete_file",
+    "create_folder",
+  ]);
+  if (mutationTools.has(tc.toolName) && typeof args.path === "string") {
+    return `{path: ${args.path}}`;
+  }
+
+  const entries = Object.entries(args);
+  if (entries.length === 0) return "";
+  const body = entries
     .map(([key, value]) => {
       const valStr = typeof value === "string" ? value : JSON.stringify(value);
-      return entries.length === 1 ? valStr : `${key}: ${valStr}`;
+      return `${key}: ${valStr}`;
     })
-    .join(" ");
+    .join(", ");
+
+  return `{${body}}`;
 }
 
 type PartGroup = {
@@ -78,7 +96,11 @@ function groupConsecutiveParts(parts: MessagePart[]): PartGroup[] {
     const part = parts[i]!;
     const lastGroup = groups[groups.length - 1];
 
-    if (lastGroup && lastGroup.type === part.type && part.type !== "tool-call") {
+    if (
+      lastGroup &&
+      lastGroup.type === part.type &&
+      part.type !== "tool-call"
+    ) {
       lastGroup.parts.push(part);
     } else {
       const key =
@@ -100,14 +122,20 @@ function joinReasoningText(parts: MessagePart[]): string {
   return out;
 }
 
-function ReasoningToggle({
-  text,
+function Collapsible({
+  text = "",
   isExpanded,
   onToggle,
+  prefix = "",
+  truncate = true,
+  content,
 }: {
-  text: string;
+  text?: string;
   isExpanded: boolean;
   onToggle: () => void;
+  prefix?: string | React.ReactNode;
+  truncate?: boolean;
+  content?: React.ReactNode;
 }) {
   const { width: terminalWidth } = useTerminalDimensionsContext();
   const boxRef = useRef<BoxRenderable | null>(null);
@@ -122,40 +150,107 @@ function ReasoningToggle({
 
   if (isExpanded) {
     return (
-      <box
-        ref={boxRef}
-        width="100%"
-        paddingX={2}
-        onMouseDown={onToggle}
-      >
-        <text>
-          <em>- Thinking:</em> <span attributes={TextAttributes.DIM}>{text}</span>
-        </text>
+      <box ref={boxRef} width="100%" onMouseDown={onToggle}>
+        {typeof prefix === "string" ? (
+          <text>
+            <em>- {prefix}</em>
+            <span attributes={TextAttributes.DIM}>{text}</span>
+          </text>
+        ) : (
+          <box flexDirection="row" alignItems="flex-start">
+            <text attributes={TextAttributes.DIM}>- </text>
+            {prefix}
+          </box>
+        )}
+        {content && <box marginTop={1} paddingY={1}>{content}</box>}
       </box>
     );
   }
 
   const firstLine = text.split("\n", 1)[0] ?? "";
-  const prefix = "+ Thinking: ";
   const chromeFallback = 8;
   const widthBudget =
     measuredWidth != null
       ? Math.min(measuredWidth, terminalWidth)
       : terminalWidth - chromeFallback;
-  const available = Math.max(0, widthBudget - 4 - cellWidth(prefix));
-  const truncated = endTruncate(firstLine, available);
+  let truncated = "";
+  if (prefix && typeof prefix === "string") {
+    const available = Math.max(0, widthBudget - 4 - cellWidth(prefix));
+    truncated = endTruncate(firstLine, available);
+  }
 
   return (
-    <box
-      ref={boxRef}
-      width="100%"
-      paddingX={2}
-      onMouseDown={onToggle}
-    >
-      <text wrapMode="none" attributes={TextAttributes.DIM}>
-        <em>{prefix}</em>
-        {truncated}
+    <box ref={boxRef} width="100%" onMouseDown={onToggle}>
+      {typeof prefix === "string" ? (
+        <text wrapMode="none" attributes={TextAttributes.DIM}>
+          <em>+ {prefix}</em>
+          {truncate && truncated}
+        </text>
+      ) : (
+        <box flexDirection="row" alignItems="flex-start">
+          <text attributes={TextAttributes.DIM}>+ </text>
+          {prefix}
+        </box>
+      )}
+    </box>
+  );
+}
+
+function ToolCallOutput({
+  part,
+  onRevert,
+  isRevertAvailable,
+}: {
+  part: Extract<MessagePart, { type: "tool-call" }>;
+  onRevert?: (actionId: string) => void;
+  isRevertAvailable?: (actionId: string) => boolean;
+}) {
+  const { colors } = useTheme();
+  const toolName = part.toolName;
+  return (
+    <box flexDirection="row" alignItems="center" gap={1}>
+      <text attributes={TextAttributes.DIM}>
+        <em>{formatToolName(toolName)}</em>:{" "}
+        <span
+          attributes={part.state === "call" ? TextAttributes.BLINK : undefined}
+        >
+          {formatToolArgs(part)}
+          {part.state === "call" && part.approval?.status !== "rejected"
+            ? "..."
+            : ""}
+        </span>
+        {part.approval?.status === "approved"
+          ? " (approved)"
+          : part.approval?.status === "rejected"
+            ? ` (rejected${part.approval.reason ? `: ${part.approval.reason}` : ""})`
+            : ""}
+        <span fg={colors.error}>
+          {part.state === "output-error" ? ` (failed: ${part.errorText})` : ""}
+        </span>
       </text>
+      {part.change && part.change.reverted ? (
+        <text paddingLeft={2} attributes={TextAttributes.DIM}>
+          [reverted]
+        </text>
+      ) : (
+        <>
+          {part.change?.revertError ? (
+            <text paddingLeft={2} attributes={TextAttributes.DIM}>
+              ({part.change.revertError})
+            </text>
+          ) : null}
+          {onRevert &&
+          part.change &&
+          isRevertAvailable?.(part.change.actionId) ? (
+            <text
+              paddingLeft={2}
+              onMouseDown={() => onRevert(part.change!.actionId)}
+            >
+              [ Revert ]
+            </text>
+          ) : null}
+        </>
+      )}
     </box>
   );
 }
@@ -166,6 +261,8 @@ type Props = {
   mode: ModeType;
   durationMs?: number;
   streaming?: boolean;
+  onRevert?: (actionId: string) => void;
+  isRevertAvailable?: (actionId: string) => boolean;
 };
 
 export function BotMessage({
@@ -174,9 +271,10 @@ export function BotMessage({
   mode,
   durationMs,
   streaming = false,
+  onRevert,
+  isRevertAvailable,
 }: Props) {
-  const modeLabel =
-    mode === "plan" ? "Plan" : mode === "ask" ? "Ask" : "Agent";
+  const modeLabel = mode === "plan" ? "Plan" : mode === "ask" ? "Ask" : "Agent";
 
   const [manuallyExpanded, setManuallyExpanded] = useState<Set<number>>(
     () => new Set(),
@@ -202,68 +300,94 @@ export function BotMessage({
   return (
     <box width="100%" alignItems="center" paddingBottom={1}>
       {groups.map((group, i) => (
-        <box key={group.key} width="100%" paddingTop={i === 0 ? 0 : 1}>
+        <box
+          key={group.key}
+          width="100%"
+          paddingTop={i === 0 ? 0 : 1}
+          paddingX={2}
+        >
           {group.type === "reasoning" ? (
-            <ReasoningToggle
+            <Collapsible
               text={joinReasoningText(group.parts)}
+              prefix="Thinking: "
+              truncate={true}
               isExpanded={
                 i === activeStreamingGroupIndex || manuallyExpanded.has(i)
               }
               onToggle={() => toggleExpanded(i)}
             />
-          ) : group.parts.map((part, j) => {
-            if (part.type === "tool-call") {
-              const toolName = part.toolName;
-              return (
-                <box
-                  key={part.toolCallId}
-                  width="100%"
-                  paddingX={2}
-                >
-                  <text attributes={TextAttributes.DIM}>
-                    <em>{formatToolName(toolName)}</em>:{" "}
-                    <span attributes={part.state === "call" ? TextAttributes.BLINK : undefined}>
-                      {formatToolArgs(part)}
-                      {part.state === "call" ? "..." : ""}
-                    </span>
-                    {part.state === "output-error"
-                      ? ` (failed: ${part.errorText})`
-                      : ""}
-                  </text>
-                </box>
-              );
-            }
+          ) : (
+            group.parts.map((part, j) => {
+              if (part.type === "tool-call") {
+                return (
+                  <box key={part.toolCallId} width="100%">
+                    {part.state === "output-available" ? (
+                      <Collapsible
+                        prefix={
+                          <ToolCallOutput
+                            part={part}
+                            onRevert={onRevert}
+                            isRevertAvailable={isRevertAvailable}
+                          />
+                        }
+                        content={
+                          part.state === "output-available" && part.change ? (
+                            <CodeOutput
+                              type={part.change.type}
+                              path={part.change.path}
+                              patch={part.change.patch}
+                            />
+                          ) : (
+                            <text
+                              attributes={TextAttributes.DIM}
+                              marginLeft={2}
+                            >{`${String(part.output)}`}</text>
+                          )
+                        }
+                        isExpanded={
+                          i === activeStreamingGroupIndex ||
+                          manuallyExpanded.has(i)
+                        }
+                        onToggle={() => toggleExpanded(i)}
+                      />
+                    ) : (
+                      <ToolCallOutput
+                        part={part}
+                        onRevert={onRevert}
+                        isRevertAvailable={isRevertAvailable}
+                      />
+                    )}
+                  </box>
+                );
+              }
 
-            if (part.type === "text") {
-              return (
-                <box key={`text-${j}`} paddingX={2} width="100%">
-                  <Markdown content={part.text} streaming={streaming} />
-                </box>
-              );
-            }
+              if (part.type === "text") {
+                return (
+                  <box key={`text-${j}`} width="100%">
+                    <Markdown content={part.text} streaming={streaming} />
+                  </box>
+                );
+              }
 
-            return null;
-          })}
+              return null;
+            })
+          )}
         </box>
       ))}
 
       {(!streaming || durationMs != null) && (
         <box paddingX={2} paddingTop={1} gap={1} width="100%">
           <box flexDirection="row" gap={2}>
-            <text attributes={streaming ? TextAttributes.BLINK : undefined}>◉</text>
+            <text attributes={streaming ? TextAttributes.BLINK : undefined}>
+              ◉
+            </text>
             <box flexDirection="row" gap={1}>
               <text>{modeLabel}</text>
-              <text attributes={TextAttributes.DIM}>
-                |
-              </text>
+              <text attributes={TextAttributes.DIM}>|</text>
               <text attributes={TextAttributes.DIM}>{model}</text>
               {durationMs != null && !streaming && (
                 <>
-                  <text
-                    attributes={TextAttributes.DIM}
-                  >
-                    |
-                  </text>
+                  <text attributes={TextAttributes.DIM}>|</text>
                   <text attributes={TextAttributes.DIM}>
                     {formatDuration(durationMs)}
                   </text>

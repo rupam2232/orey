@@ -1,43 +1,38 @@
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { homedir } from "node:os";
-import { spawnSync } from "node:child_process";
 import type { AgentConfig, ActionLog } from "./types";
 import { ActionTracker } from "./action-tracker";
 
-const TEXT_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".json",
-  ".md",
-  ".mdx",
-  ".css",
-  ".html",
-  ".yml",
-  ".yaml",
-  ".toml",
-  ".txt",
-]);
-
-function isProbablyTextFile(filePath: string): boolean {
-  const ext = path.extname(filePath).toLowerCase();
-  return TEXT_EXT.has(ext) || ext === "";
-}
+type ApplyChangesInput = Pick<ActionLog, "type" | "path"> & {
+  before?: string;
+  after?: string;
+};
 
 export class ToolExecutor {
   private overlay = new Map<string, string>();
   private deleted = new Set<string>();
+  private shellProcesses = new Map<ChildProcess, ActionLog>();
   private readonly norm = (rel: string) =>
     path.posix.normalize(rel.split(path.sep).join("/")).replace(/^\.\//, "");
 
   constructor(
     private readonly tracker: ActionTracker,
-    private readonly config: AgentConfig,
+    private config: AgentConfig,
   ) {}
+
+  updateConfig(config: AgentConfig): void {
+    this.config = config;
+  }
+
+  get workspacePath(): string {
+    return this.config.codebasePath;
+  }
+
+  get shellExecutionAllowed(): boolean {
+    return this.config.tools.allowShellExecution;
+  }
 
   private resolveSafe(rel: string): string {
     const abs = path.resolve(this.config.codebasePath, rel);
@@ -70,6 +65,31 @@ export class ToolExecutor {
     }
   }
 
+  private isProbablyTextFile(filePath: string): boolean {
+    const ext = path.extname(filePath).toLowerCase();
+    return this.textExtensions().has(ext) || ext === "";
+  }
+
+  textExtensions() {
+    return new Set([
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".mjs",
+      ".cjs",
+      ".json",
+      ".md",
+      ".mdx",
+      ".css",
+      ".html",
+      ".yml",
+      ".yaml",
+      ".toml",
+      ".txt",
+    ]);
+  }
+
   getEffectiveText(rel: string): string | undefined {
     const key = this.norm(rel);
     if (this.deleted.has(key)) return undefined;
@@ -85,10 +105,6 @@ export class ToolExecutor {
     if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
       throw new Error(`File not found: ${rel}`);
     }
-    const st = fs.statSync(abs);
-    if (st.size > this.config.maxFileSizeToRead) {
-      throw new Error(`File too large: ${rel}`);
-    }
     const text = fs.readFileSync(abs, "utf8");
     this.tracker.log({
       type: "code_analysis",
@@ -100,74 +116,71 @@ export class ToolExecutor {
   }
 
   createFile(rel: string, content: string): string {
-    if (!this.config.tools.allowFileCreation)
+    if (!this.config.tools.allowFileCreation) {
       throw new Error("File creation disabled");
+    }
     this.assertNotExcluded(rel, "create_file");
     const key = this.norm(rel);
     const abs = this.resolveSafe(rel);
-    if (fs.existsSync(abs) && !this.deleted.has(key)) {
+    if (fs.existsSync(abs)) {
       throw new Error(`create_file: already exists: ${rel}`);
     }
-    this.deleted.delete(key);
-    this.overlay.set(key, content);
-    this.tracker.log({
-      type: "file_create",
-      path: key,
-      details: { after: content },
-      status: "pending",
-    });
-    return `Staged new file: ${key}`;
+    this.applyChanges({ type: "create_file", path: key, after: content });
+    return `Created new file: ${key}`;
   }
 
   modifyFile(rel: string, content: string): string {
-    if (!this.config.tools.allowFileModification)
+    if (!this.config.tools.allowFileModification) {
       throw new Error("File modification disabled");
+    }
     this.assertNotExcluded(rel, "modify_file");
     const before = this.getEffectiveText(rel);
-    if (before === undefined)
+    if (before === undefined) {
       throw new Error(`modify_file: file not found: ${rel}`);
+    }
     const key = this.norm(rel);
-    this.overlay.set(key, content);
-    this.tracker.log({
-      type: "file_modify",
+    this.applyChanges({
+      type: "modify_file",
       path: key,
-      details: { before, after: content },
-      status: "pending",
+      before,
+      after: content,
     });
-    return `Staged update: ${key}`;
+    this.overlay.set(key, content);
+    return `Modified file: ${key}`;
   }
 
   deleteFile(rel: string): string {
-    if (!this.config.tools.allowFileModification)
+    if (!this.config.tools.allowFileModification) {
       throw new Error("File deletion disabled");
+    }
     this.assertNotExcluded(rel, "delete_file");
     const before = this.getEffectiveText(rel);
-    if (before === undefined)
+    if (before === undefined) {
       throw new Error(`delete_file: file not found: ${rel}`);
+    }
     const key = this.norm(rel);
     this.overlay.delete(key);
     this.deleted.add(key);
-    this.tracker.log({
-      type: "file_delete",
-      path: key,
-      details: { before },
-      status: "pending",
-    });
-    return `Staged delete: ${key}`;
+    this.applyChanges({ type: "delete_file", path: key, before });
+    return `Deleted file: ${key}`;
   }
 
   createFolder(rel: string): string {
-    if (!this.config.tools.allowFolderCreation)
+    if (!this.config.tools.allowFolderCreation) {
       throw new Error("Folder creation disabled");
+    }
     this.assertNotExcluded(rel, "create_folder");
     const key = this.norm(rel);
-    this.tracker.log({
-      type: "folder_create",
+    const existed = fs.existsSync(this.resolveSafe(rel));
+    const action = this.applyChanges({
+      type: "create_folder",
       path: key,
-      details: { after: key },
-      status: "pending",
+      after: key,
     });
-    return `Staged folder: ${key}`;
+    if (action.type === "create_folder" && action.path === key) {
+      action.details.reversible = !existed;
+    }
+    return `Created folder: ${key}`;
   }
 
   listFiles(rel: string, recursive: boolean): string {
@@ -191,8 +204,11 @@ export class ToolExecutor {
       }
     };
 
-    if (fs.statSync(abs).isDirectory()) walk(abs, "");
-    else lines.push(path.relative(this.config.codebasePath, abs));
+    if (fs.statSync(abs).isDirectory()) {
+      walk(abs, "");
+    } else {
+      lines.push(path.relative(this.config.codebasePath, abs));
+    }
 
     const out = lines.sort().join("\n");
     this.tracker.log({
@@ -211,8 +227,9 @@ export class ToolExecutor {
   ): string {
     this.assertNotExcluded(rootRel, "search_files");
     const rootAbs = this.resolveSafe(rootRel);
-    if (!fs.existsSync(rootAbs))
+    if (!fs.existsSync(rootAbs)) {
       throw new Error(`search_files: root not found: ${rootRel}`);
+    }
 
     const results: string[] = [];
     const regexFromGlob = (g: string): RegExp => {
@@ -234,10 +251,11 @@ export class ToolExecutor {
           .split(path.sep)
           .join("/");
         if (this.excluded(relP)) continue;
-        if (ent.isDirectory()) walk(full);
-        else if (nameRe.test(relP) || nameRe.test(ent.name)) {
+        if (ent.isDirectory()) {
+          walk(full);
+        } else if (nameRe.test(relP) || nameRe.test(ent.name)) {
           if (contentQuery) {
-            if (!isProbablyTextFile(full)) continue;
+            if (!this.isProbablyTextFile(full)) continue;
             const text = fs.readFileSync(full, "utf8");
             if (!text.includes(contentQuery)) continue;
           }
@@ -246,8 +264,9 @@ export class ToolExecutor {
       }
     };
 
-    if (fs.statSync(rootAbs).isDirectory()) walk(rootAbs);
-    else {
+    if (fs.statSync(rootAbs).isDirectory()) {
+      walk(rootAbs);
+    } else {
       const relP = path
         .relative(this.config.codebasePath, rootAbs)
         .split(path.sep)
@@ -267,11 +286,13 @@ export class ToolExecutor {
 
   analyzeCodebase(rootRel: string): string {
     const rootAbs = this.resolveSafe(rootRel);
-    if (!fs.existsSync(rootAbs))
+    if (!fs.existsSync(rootAbs)) {
       throw new Error(`analyze_codebase: not found: ${rootRel}`);
+    }
 
     let files = 0;
     let dirs = 0;
+    let size = 0;
     const walk = (dir: string) => {
       for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, ent.name);
@@ -282,13 +303,18 @@ export class ToolExecutor {
           walk(full);
         } else {
           files++;
+          size += fs.statSync(full).size;
         }
       }
     };
-    if (fs.statSync(rootAbs).isDirectory()) walk(rootAbs);
-    else files = 1;
+    if (fs.statSync(rootAbs).isDirectory()) {
+      walk(rootAbs);
+    } else {
+      files = 1;
+      size = fs.statSync(rootAbs).size;
+    }
 
-    const summary = `Files: ${files} | Directories: ${dirs}`;
+    const summary = `Files: ${files} | Directories: ${dirs} | Size: ${size} bytes`;
     this.tracker.log({
       type: "code_analysis",
       path: this.norm(rootRel),
@@ -298,25 +324,92 @@ export class ToolExecutor {
     return summary;
   }
 
-  queueShell(command: string): string {
-    if (!this.config.tools.allowShellExecution)
+  executeShell(
+    command: string,
+    action: ActionLog,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    if (!this.config.tools.allowShellExecution) {
       throw new Error("Shell execution disabled");
-    this.tracker.log({
-      type: "tool_execute",
-      path: "shell",
-      details: { command, toolName: "execute_shell" },
-      status: "pending",
+    }
+    if (signal?.aborted) {
+      const error = new Error("Shell execution interrupted");
+      this.tracker.updateDetails(action.id, { error: error.message });
+      this.tracker.updateStatus(action.id, "failed", true);
+      throw error;
+    }
+
+    const child = spawn(command, {
+      cwd: action.details.cwd ?? this.config.codebasePath,
+      shell: true,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    return `Shell queued: ${command}`;
+    this.shellProcesses.set(child, action);
+    const maxOutputLength = 16_000;
+    let stdout = "";
+    let stderr = "";
+    let outputTruncated = false;
+    const capture = (current: string, chunk: Buffer): string => {
+      const remaining = maxOutputLength - current.length;
+      if (remaining <= 0) {
+        outputTruncated = true;
+        return current;
+      }
+      const text = chunk.toString("utf8");
+      if (text.length > remaining) outputTruncated = true;
+      return current + text.slice(0, remaining);
+    };
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdout = capture(stdout, chunk);
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderr = capture(stderr, chunk);
+    });
+
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        child.kill();
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      child.once("error", (error) => {
+        this.shellProcesses.delete(child);
+        signal?.removeEventListener("abort", onAbort);
+        this.tracker.updateDetails(action.id, { error: error.message });
+        this.tracker.updateStatus(action.id, "failed", true);
+        reject(error);
+      });
+
+      child.once("close", (code, terminationSignal) => {
+        this.shellProcesses.delete(child);
+        signal?.removeEventListener("abort", onAbort);
+        if (signal?.aborted) {
+          const error = new Error("Shell execution interrupted");
+          this.tracker.updateDetails(action.id, { error: error.message });
+          this.tracker.updateStatus(action.id, "failed", true);
+          reject(error);
+          return;
+        }
+
+        const output = [
+          `Exit code: ${code ?? "unknown"}${terminationSignal ? ` (${terminationSignal})` : ""}`,
+          `stdout:\n${stdout || "(empty)"}`,
+          `stderr:\n${stderr || "(empty)"}`,
+          outputTruncated ? "[output truncated]" : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        this.tracker.updateDetails(action.id, { toolResult: output });
+        this.tracker.updateStatus(action.id, "executed", true);
+        resolve(output);
+      });
+    });
   }
 
   skillRoots(): string[] {
-    const extra =
-      process.env.SKILLS_DIRS?.split(/[;]/)
-        .map((s) => s.trim())
-        .filter(Boolean) ?? [];
     return [
-      ...extra,
       path.join(homedir(), ".cursor/skills-cursor"),
       path.join(homedir(), ".claude/skills"),
     ];
@@ -364,67 +457,123 @@ export class ToolExecutor {
     return text;
   }
 
-  applyApprovedFromTracker(): { errors: string[] } {
-    const errors: string[] = [];
-    const all = [...this.tracker.getActions()];
-
-    for (const a of all.filter(
-      (x) => x.type === "folder_create" && x.status === "approved",
-    )) {
-      try {
-        fs.mkdirSync(this.resolveSafe(a.path), { recursive: true });
-      } catch (e) {
-        errors.push(String(e));
+  private applyChanges({ type, path: p, before, after }: ApplyChangesInput) {
+    try {
+      if (type === "create_folder") {
+        fs.mkdirSync(this.resolveSafe(p), { recursive: true });
       }
-    }
 
-    const fileOps = all
-      .filter(
-        (a) =>
-          (a.type === "file_create" ||
-            a.type === "file_modify" ||
-            a.type === "file_delete") &&
-          a.status === "approved",
-      )
-      .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-
-    const lastByPath = new Map<string, ActionLog>();
-    for (const a of fileOps) lastByPath.set(this.norm(a.path), a);
-
-    for (const [p, a] of lastByPath) {
-      try {
-        if (a.type === "file_delete")
+      if (
+        type === "create_file" ||
+        type === "modify_file" ||
+        type === "delete_file"
+      ) {
+        if (type === "delete_file")
           fs.rmSync(this.resolveSafe(p), { force: true });
         else {
           const target = this.resolveSafe(p);
           fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.writeFileSync(target, a.details.after ?? "", "utf8");
+          fs.writeFileSync(target, after ?? "", "utf8");
         }
-      } catch (e) {
-        errors.push(String(e));
       }
-    }
 
-    for (const a of all.filter(
-      (x) => x.type === "tool_execute" && x.status === "approved",
-    )) {
-      const cmd = a.details.command;
-      if (!cmd) continue;
-      const r = spawnSync(cmd, {
-        shell: true,
-        cwd: this.config.codebasePath,
-        encoding: "utf8",
-        maxBuffer: 16 * 1024 * 1024,
+      return this.tracker.log({
+        type,
+        path: p,
+        details: { after, before, toolName: type },
+        status: "executed",
       });
-      if (r.status && r.status !== 0)
-        errors.push(`shell exit ${r.status}: ${cmd}`);
+    } catch (e) {
+      throw new Error(String(e));
     }
-
-    return { errors };
   }
 
   clearStaging(): void {
     this.overlay.clear();
     this.deleted.clear();
+  }
+
+  shutdown(): void {
+    for (const [child, action] of this.shellProcesses) {
+      this.tracker.updateDetails(action.id, {
+        error: "Application closed while the approved command was running.",
+      });
+      this.tracker.updateStatus(action.id, "failed", true);
+      if (child.exitCode === null && !child.killed) child.kill();
+    }
+    this.shellProcesses.clear();
+  }
+
+  revertAction(actionId: string): string {
+    const action = this.tracker.getActions().find((item) => item.id === actionId);
+    if (!action) throw new Error(`Revert unavailable: action not found: ${actionId}`);
+    if (!action.reverted) {
+      if (
+        action.type === "create_file" ||
+        action.type === "modify_file" ||
+        action.type === "delete_file"
+      ) {
+        this.revertFileAction(action);
+      } else if (action.type === "create_folder") {
+        this.revertFolderAction(action);
+      } else {
+        throw new Error(`Revert unavailable for ${action.type}`);
+      }
+    }
+
+    this.tracker.markReverted(action.id);
+    return `Reverted ${action.type}: ${action.path}`;
+  }
+
+  private revertFileAction(action: ActionLog): void {
+    const abs = this.resolveSafe(action.path);
+    const key = this.norm(action.path);
+    const current = fs.existsSync(abs) && fs.statSync(abs).isFile()
+      ? fs.readFileSync(abs, "utf8")
+      : undefined;
+    const before = action.details.before;
+    const after = action.details.after;
+
+    if (action.type === "create_file") {
+      if (current !== after) {
+        throw new Error(`Cannot revert ${action.path}: file changed since the AI action`);
+      }
+      fs.rmSync(abs);
+      this.overlay.delete(key);
+      this.deleted.add(key);
+      return;
+    }
+
+    if (action.type === "modify_file") {
+      if (current !== after) {
+        throw new Error(`Cannot revert ${action.path}: file changed since the AI action`);
+      }
+      fs.writeFileSync(abs, before ?? "", "utf8");
+      this.overlay.set(key, before ?? "");
+      this.deleted.delete(key);
+      return;
+    }
+
+    if (current !== undefined) {
+      throw new Error(`Cannot revert ${action.path}: file was recreated or changed`);
+    }
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, before ?? "", "utf8");
+    this.overlay.set(key, before ?? "");
+    this.deleted.delete(key);
+  }
+
+  private revertFolderAction(action: ActionLog): void {
+    if (action.details.reversible !== true) {
+      throw new Error(`Cannot revert ${action.path}: folder existed before the AI action`);
+    }
+    const abs = this.resolveSafe(action.path);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
+      throw new Error(`Cannot revert ${action.path}: folder is missing`);
+    }
+    if (fs.readdirSync(abs).length > 0) {
+      throw new Error(`Cannot revert ${action.path}: folder is not empty`);
+    }
+    fs.rmdirSync(abs);
   }
 }

@@ -1,173 +1,212 @@
-import { useMemo, useState } from "react";
 import { TextAttributes } from "@opentui/core";
 import type { SelectOption } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
-import type { ActionLog } from "@/ai/types";
-import {
-  groupPendingActions,
-  type ReviewGroup,
-} from "@/utils/diff-view";
+import { useDialog } from "@/tui/providers/dialog";
+import type { PendingToolApproval } from "@/ai/tool-approval";
+import { useKeyboardLayer } from "@/tui/providers/keyboard-layer";
 import { useTheme } from "@/tui/providers/theme";
 
 type Props = {
-  pending: ActionLog[];
-  onComplete: (approvedActionIds: string[]) => void;
+  approval: PendingToolApproval;
+  queuedCount: number;
+  onDecision: (approved: boolean) => void;
 };
 
-const FILETYPE_BY_EXT: Record<string, string> = {
-  ".ts": "typescript",
-  ".tsx": "typescript",
-  ".js": "javascript",
-  ".jsx": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".json": "json",
-  ".md": "markdown",
-  ".css": "css",
-  ".html": "html",
-  ".yml": "yaml",
-  ".yaml": "yaml",
-  ".toml": "toml",
-};
+function DecisionTabs({
+  focused,
+  onDecision,
+  isInDialog = false,
+}: {
+  focused: boolean;
+  onDecision: Props["onDecision"];
+  isInDialog?: boolean;
+}) {
+  const { colors } = useTheme();
+  const options: SelectOption[] = [
+    { name: "Allow once", description: "", value: "allow" },
+    { name: "Reject", description: "", value: "reject" },
+  ];
 
-function filetypeFor(group: ReviewGroup): string | undefined {
-  const p = group.path;
-  if (!p) return undefined;
-  const dot = p.lastIndexOf(".");
-  if (dot < 0) return undefined;
-  return FILETYPE_BY_EXT[p.slice(dot).toLowerCase()];
+  return (
+    <box
+      flexDirection="row"
+      alignItems="center"
+      justifyContent="space-between"
+      flexWrap="wrap"
+      gap={1}
+      flexShrink={0}
+      width="100%"
+    >
+      <tab-select
+        focused={focused}
+        flexGrow={1}
+        flexShrink={1}
+        minWidth={Math.max(options.length * 15, 30)}
+        tabWidth={15}
+        options={options}
+        showDescription={false}
+        showUnderline={false}
+        showScrollArrows={false}
+        textColor={colors.textMuted}
+        focusedBackgroundColor="transparent"
+        focusedTextColor={colors.textMuted}
+        selectedBackgroundColor={colors.primary}
+        selectedTextColor={colors.selectedText}
+        onSelect={(_, option) => {
+          if (option?.value === "allow") onDecision(true);
+          else if (option?.value === "reject") onDecision(false);
+        }}
+      />
+      <box flexDirection="row" alignItems="center" gap={2} flexShrink={0}>
+        {!isInDialog && (
+          <box flexDirection="row" alignItems="center" gap={1}>
+            <text attributes={TextAttributes.BOLD}>ctrl+f</text>
+            <text attributes={TextAttributes.DIM}>fullscreen</text>
+          </box>
+        )}
+        <box flexDirection="row" alignItems="center" gap={1}>
+          <text attributes={TextAttributes.BOLD}>←/→</text>
+          <text attributes={TextAttributes.DIM}>select</text>
+        </box>
+        <box flexDirection="row" alignItems="center" gap={1}>
+          <text attributes={TextAttributes.BOLD}>enter</text>
+          <text attributes={TextAttributes.DIM}>confirm</text>
+        </box>
+      </box>
+    </box>
+  );
 }
 
-export function ApprovalCard({ pending, onComplete }: Props) {
-  const { colors } = useTheme();
-  const groups = useMemo(() => groupPendingActions(pending), [pending]);
-
-  const [phase, setPhase] = useState<"summary" | "review">("summary");
-  const [index, setIndex] = useState(0);
-  const [showDiff, setShowDiff] = useState(false);
-  const [decisions, setDecisions] = useState<Map<number, boolean>>(new Map());
-
-  const current = groups[index];
-  const decided = (i: number) => decisions.get(i);
-
-  const finish = (approved: number[]) => {
-    const ids = approved.flatMap((i) => groups[i]?.actionIds ?? []);
-    onComplete(ids);
+function ApprovalDetails({
+  approval,
+  onDecision,
+}: {
+  approval: PendingToolApproval;
+  onDecision: Props["onDecision"];
+}) {
+  const isShell = approval.toolName === "execute_shell";
+  const dialog = useDialog();
+  const { isTopLayer } = useKeyboardLayer();
+  const handleDecision = (approved: boolean) => {
+    dialog.close();
+    onDecision(approved);
   };
 
-  const approveAll = () => finish(groups.map((_, i) => i));
+  return (
+    <box flexDirection="column" gap={1}>
+      {isShell ? (
+        <>
+          <box flexDirection="row" gap={1} flexWrap="wrap" flexShrink={0}>
+            <text attributes={TextAttributes.DIM}>Directory</text>
+            <text>{approval.cwd}</text>
+          </box>
+          <box>
+            <text attributes={TextAttributes.DIM}>Command</text>
+            <scrollbox maxHeight={8}>
+              <text>{approval.command}</text>
+            </scrollbox>
+          </box>
+        </>
+      ) : (
+        <>
+          <box flexDirection="row" gap={1} flexWrap="wrap" flexShrink={0}>
+            <text attributes={TextAttributes.DIM}>HTTP method</text>
+            <text>{approval.method}</text>
+          </box>
+          <box>
+            <text attributes={TextAttributes.DIM}>URL</text>
+            <scrollbox maxHeight={8}>
+              <text>{approval.url}</text>
+            </scrollbox>
+          </box>
+        </>
+      )}
+      <DecisionTabs
+        focused={isTopLayer("dialog")}
+        onDecision={handleDecision}
+        isInDialog
+      />
+    </box>
+  );
+}
 
-  const rejectAll = () => finish([]);
+function preview(value: string | undefined, maxLength: number): string {
+  if (!value) return "";
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
 
-  const decideCurrent = (approved: boolean) => {
-    if (!current) return;
-    const next = new Map(decisions);
-    next.set(index, approved);
-    setDecisions(next);
-    setShowDiff(false);
-    if (index + 1 < groups.length) {
-      setIndex(index + 1);
-    } else {
-      finish([...next.entries()].filter(([, ok]) => ok).map(([i]) => i));
-    }
+export function ApprovalCard({ approval, queuedCount, onDecision }: Props) {
+  const dialog = useDialog();
+  const { isTopLayer } = useKeyboardLayer();
+  const { colors } = useTheme();
+  const isShell = approval.toolName === "execute_shell";
+
+  const openDetails = () => {
+    if (dialog.isOpen) return;
+    dialog.open({
+      title: isShell ? "Review shell command" : "Review URL request",
+      children: <ApprovalDetails approval={approval} onDecision={onDecision} />,
+    });
   };
 
   useKeyboard((key) => {
-    if (key.name === "escape" && showDiff) {
-      key.preventDefault();
-      setShowDiff(false);
+    if (!key.ctrl || key.name.toLowerCase() !== "f") {
+      return;
     }
+
+    key.preventDefault();
+    if (dialog.isOpen) {
+      dialog.close();
+      return;
+    }
+    openDetails();
   });
-
-  const summaryOptions: SelectOption[] = [
-    { name: `Approve all (${pending.length} change(s))`, description: "", value: "all" },
-    { name: "Review one by one", description: "", value: "review" },
-    { name: "Reject all", description: "", value: "reject" },
-  ];
-
-  const reviewOptions: SelectOption[] = [
-    { name: `Accept ${current?.label ?? ""}`, description: "", value: "accept" },
-    {
-      name: showDiff ? "Hide diff" : "Show diff",
-      description: current?.patch ? "" : "(no diff available)",
-      value: "diff",
-    },
-    { name: `Reject ${current?.label ?? ""}`, description: "", value: "reject" },
-  ];
 
   return (
     <box
       width="100%"
       flexDirection="column"
-      border
-      borderColor={colors.warning ?? colors.secondary}
-      padding={1}
-      gap={1}
-      marginTop={1}
-      title="Review staged changes"
+      backgroundColor={colors.surface}
+      paddingX={2}
+      paddingY={1}
+      border={["left"]}
+      borderStyle="heavy"
+      borderColor={colors.primary}
+      onMouseDown={openDetails}
     >
-      {phase === "summary" ? (
-        <>
-          {groups.map((g, i) => (
-            <text key={g.label + i} width="100%">
-              {"  • "}
-              {g.label}
-            </text>
-          ))}
-          <select
-            focused
-            width="100%"
-            options={summaryOptions}
-            showDescription={false}
-            onSelect={(_, option) => {
-              if (option?.value === "all") approveAll();
-              else if (option?.value === "review") setPhase("review");
-              else rejectAll();
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <box flexDirection="column" width="100%" paddingLeft={1}>
-            {groups.map((g, i) => {
-              const d = decided(i);
-              const mark =
-                d === true ? "✅" : d === false ? "❌" : i === index ? "▶️" : "⬜";
-              return (
-                <text
-                  key={g.label + i}
-                  width="100%"
-                  attributes={d != null ? TextAttributes.DIM : undefined}
-                >
-                  {mark} {g.label}
-                </text>
-              );
-            })}
-          </box>
-          {showDiff && current?.patch ? (
-            <scrollbox height={14} width="100%">
-              <diff
-                diff={current.patch}
-                filetype={filetypeFor(current)}
-                wrapMode="none"
-                showLineNumbers
-                width="100%"
-              />
-            </scrollbox>
-          ) : null}
-          <select
-            focused
-            width="100%"
-            options={reviewOptions}
-            showDescription={false}
-            onSelect={(_, option) => {
-              if (option?.value === "accept") decideCurrent(true);
-              else if (option?.value === "diff") setShowDiff(!showDiff);
-              else decideCurrent(false);
-            }}
-          />
-        </>
-      )}
+      <box flexDirection="row" alignItems="center">
+        <text fg={colors.warning}>△ </text>
+        <text>Permission required</text>
+      </box>
+      <box flexDirection="column" gap={1} paddingBottom={1}>
+        <text attributes={TextAttributes.BOLD} marginX={2}>
+          {isShell ? "Run shell command" : "Fetch URL"}
+        </text>
+        {isShell ? (
+          <>
+            <box flexDirection="row" gap={1}>
+              <text attributes={TextAttributes.DIM} wrapMode="none">
+                - {preview(approval.cwd, 70)}
+                {">"}
+              </text>
+              <text wrapMode="char">{preview(approval.command, 100)}</text>
+            </box>
+          </>
+        ) : (
+          <>
+            <box flexDirection="row" gap={1}>
+              <text attributes={TextAttributes.DIM}>{approval.method}</text>
+              <text>{preview(approval.url, 100)}</text>
+            </box>
+          </>
+        )}
+        {queuedCount > 1 && (
+          <text
+            attributes={TextAttributes.DIM}
+          >{`${queuedCount - 1} more request(s) waiting`}</text>
+        )}
+      </box>
+      <DecisionTabs focused={isTopLayer("base")} onDecision={onDecision} />
     </box>
   );
 }

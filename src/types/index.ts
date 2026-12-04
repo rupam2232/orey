@@ -17,6 +17,19 @@ export type MessagePart =
         state: "call" | "output-available" | "output-error";
         output?: unknown;
         errorText?: string;
+        approval?: {
+            actionId: string;
+            status: "pending" | "approved" | "rejected";
+            reason?: string;
+        };
+        change?: {
+            type: "create_file" | "modify_file" | "delete_file" | "create_folder";
+            path: string;
+            patch?: string;
+            actionId: string;
+            reverted?: boolean;
+            revertError?: string;
+        };
     };
 
 export type Message = {

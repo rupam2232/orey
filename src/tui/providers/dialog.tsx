@@ -15,6 +15,7 @@ export type DialogConfig = {
 export type DialogContextValue = {
   open: (config: DialogConfig) => void;
   close: () => void;
+  isOpen: boolean;
 };
 
 const DialogContext = createContext<DialogContextValue | null>(null);
@@ -54,6 +55,7 @@ export function DialogProvider({ children }: DialogProviderProps) {
   const value: DialogContextValue = {
     open,
     close,
+    isOpen: !!currentDialog,
   };
 
   return (

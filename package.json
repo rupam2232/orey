@@ -1,7 +1,7 @@
 {
   "name": "orey",
-  "version": "0.2.0",
-  "description": "The open-source, local AI coding agent for the terminal.",
+  "version": "0.3.0",
+  "description": "The open-source local AI coding agent for the terminal.",
   "type": "module",
   "private": true,
   "license": "MIT",
