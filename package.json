@@ -23,6 +23,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@ai-sdk/mcp": "2.0.110",
     "@mendable/firecrawl-js": "^4.32.0",
     "@openrouter/ai-sdk-provider": "^3.0.0",
     "@opentui/core": "^0.5.4",

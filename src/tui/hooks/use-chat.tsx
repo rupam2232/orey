@@ -4,6 +4,8 @@ import { stepCountIs, streamText } from "ai";
 import { usePromptConfig } from "@/tui/providers/prompt-config";
 import type { ModeType, Message, MessagePart } from "@/types";
 import { getSessionActionContext } from "@/ai/session-actions";
+import { connectMcpTools } from "@/ai/mcp";
+import { getMcpToolName, isMcpToolName } from "@/ai/mcp-name";
 import { createAgentTools, createWebTools } from "@/ai/tools";
 import { defaultAgentConfig } from "@/ai/types";
 import type {
@@ -65,6 +67,9 @@ function rejectInterruptedApprovals(
 }
 
 function persistableToolArgs(toolName: string, args: unknown): unknown {
+  if (isMcpToolName(toolName)) {
+    return args;
+  }
   if (!isMutationToolName(toolName) || !args || typeof args !== "object") {
     return args;
   }
@@ -79,7 +84,9 @@ function buildSystemPrompt(mode: ModeType, cwd: string): string {
   if (mode === "agent") {
     return `${base}
 You are Orey, an elite autonomous developer assistant working directly inside the user's local terminal.
-You have tools to read files, search the codebase, create files, modify files, and run shell commands.
+You have tools to read files, search the codebase, create files, modify files, run shell commands, and use configured MCP servers.
+- Every MCP tool call requires user approval. Explain the intended external action before requesting approval.
+- Refer to MCP tools by their exact tool names when describing them to the user.
 - Read and inspect files to understand the codebase thoroughly before making changes.
 - Perform edits cleanly and accurately.
 - Provide clear, concise explanations of what you did.`;
@@ -284,14 +291,24 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
           const toolArgs =
             approvalRequest.toolName === "execute_shell"
               ? { command: approvalRequest.command }
-              : {
-                  url: approvalRequest.url,
-                  method: approvalRequest.method,
-                };
+              : approvalRequest.toolName === "fetch_url"
+                ? {
+                    url: approvalRequest.url,
+                    method: approvalRequest.method,
+                  }
+                : {
+                    ...(approvalRequest.mcpArguments ?? {}),
+                  };
           currentAssistantParts.push({
             type: "tool-call",
             toolCallId: approvalRequest.toolCallId,
-            toolName: approvalRequest.toolName,
+            toolName:
+              approvalRequest.toolName === "mcp_tool"
+                ? getMcpToolName(
+                    approvalRequest.mcpServerName ?? "",
+                    approvalRequest.mcpToolName ?? "",
+                  )
+                : approvalRequest.toolName,
             args: toolArgs,
             state: "call",
             approval: approvalState,
@@ -316,11 +333,7 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
           onChange: updateApprovalMessage,
         });
 
-      const tools = {
-        ...createAgentTools(executor, requestApproval),
-        ...createWebTools(tracker, requestApproval),
-      };
-
+      let mcpConnection: Awaited<ReturnType<typeof connectMcpTools>> | undefined;
       try {
         const currentModel = aiModelRef.current;
         const currentError = aiModelErrorRef.current;
@@ -332,6 +345,18 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
             "No provider selected. Use /models to choose a provider and model.",
           );
         }
+        if (mode === "agent") {
+          mcpConnection = await connectMcpTools(
+            requestApproval,
+            tracker,
+            controller.signal,
+          );
+        }
+        const tools = {
+          ...createAgentTools(executor, requestApproval),
+          ...createWebTools(tracker, requestApproval),
+          ...mcpConnection?.tools,
+        };
         const formattedMessages = convertMessagesForStream(
           updatedMessagesWithUser,
         );
@@ -574,6 +599,20 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
         setMessages(finalFailedMessages);
         persistCurrentMessages(finalFailedMessages);
       } finally {
+        if (mcpConnection) {
+          try {
+            await mcpConnection.close();
+          } catch (error: unknown) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            setError((previous) =>
+              new Error(
+                previous ? `${previous.message}; ${message}` : message,
+              ),
+            );
+            setStatus("error");
+          }
+        }
         executor.clearStaging();
         abortControllerRef.current = null;
       }

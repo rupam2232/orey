@@ -5,6 +5,7 @@ import type { ModeType, MessagePart } from "@/types";
 import { Markdown } from "../markdown";
 import { useTerminalDimensionsContext } from "@/tui/providers/terminal-dimensions";
 import { CodeOutput } from "../code-output";
+import { isMcpToolName } from "@/ai/mcp-name";
 import { useTheme } from "@/tui/providers/theme";
 
 const WIDE_CHAR_RANGES =
@@ -50,6 +51,7 @@ function formatDuration(ms: number): string {
 }
 
 function formatToolName(name: string): string {
+  if (isMcpToolName(name)) return name;
   return name
     .replace(/_/g, " ")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")

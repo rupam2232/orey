@@ -56,6 +56,31 @@ describe("ToolApprovalGate", () => {
     expect(decision.action.details.method).toBe("DELETE");
   });
 
+  it("records MCP approvals without persisting tool arguments", async () => {
+    const tracker = new ActionTracker();
+    const gate = new ToolApprovalGate(tracker);
+    const decisionPromise = gate.request({
+      toolName: "mcp_tool",
+      toolCallId: "tool-call-mcp",
+      mcpServerName: "example",
+      mcpToolName: "write_record",
+      mcpArguments: { value: "private" },
+      onChange: () => {},
+    });
+
+    const request = gate.getPending()[0]!;
+    expect(request.toolName).toBe("mcp_tool");
+    expect(request.mcpServerName).toBe("example");
+    expect(request.mcpToolName).toBe("write_record");
+    expect(request.mcpArguments).toEqual({ value: "private" });
+    gate.decide(request.id, true);
+
+    const decision = await decisionPromise;
+    expect(decision.action.type).toBe("mcp_tool");
+    expect(decision.action.path).toBe("mcp_example_write_record");
+    expect("mcpArguments" in decision.action.details).toBe(false);
+  });
+
   it("rejects all outstanding requests on shutdown", async () => {
     const tracker = new ActionTracker();
     const gate = new ToolApprovalGate(tracker);

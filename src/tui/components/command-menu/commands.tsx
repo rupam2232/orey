@@ -2,6 +2,7 @@ import type { Command } from "@/types/command";
 import {
   AgentsDialogContent,
   ModelsDialogContent,
+  McpDialogContent,
   SessionsDialogContent,
   ThemeDialogContent,
   WebDialogContent,
@@ -40,6 +41,17 @@ export const COMMANDS: Command[] = [
       ctx.dialog.open({
         title: "Select Model",
         children: <ModelsDialogContent onSelectModel={() => {}} />,
+      });
+    },
+  },
+  {
+    name: "mcp",
+    description: "Manage MCP servers",
+    value: "/mcp",
+    action: (ctx) => {
+      ctx.dialog.open({
+        title: "MCP Servers",
+        children: <McpDialogContent />,
       });
     },
   },

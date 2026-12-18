@@ -1,7 +1,8 @@
 import type { ActionLog, ActionType } from "./types";
 import type { ActionTracker } from "./action-tracker";
+import { getMcpToolName } from "./mcp-name";
 
-export type ApprovalToolName = "execute_shell" | "fetch_url";
+export type ApprovalToolName = "execute_shell" | "fetch_url" | "mcp_tool";
 
 export type PendingToolApproval = {
   id: string;
@@ -12,6 +13,9 @@ export type PendingToolApproval = {
   cwd?: string;
   url?: string;
   method?: string;
+  mcpServerName?: string;
+  mcpToolName?: string;
+  mcpArguments?: Record<string, unknown>;
 };
 
 export type ToolApprovalDecision = {
@@ -29,6 +33,9 @@ export type ApprovalRequestInput = {
   cwd?: string;
   url?: string;
   method?: string;
+  mcpServerName?: string;
+  mcpToolName?: string;
+  mcpArguments?: Record<string, unknown>;
   signal?: AbortSignal;
 };
 
@@ -63,9 +70,15 @@ export class ToolApprovalGate {
 
   request(input: ApprovalRequestWithCallback): Promise<ToolApprovalDecision> {
     const actionType: ActionType = input.toolName;
-    const actionPath = input.toolName === "execute_shell"
-      ? input.cwd ?? ""
-      : input.url ?? "";
+    const actionPath =
+      input.toolName === "execute_shell"
+        ? input.cwd ?? ""
+        : input.toolName === "fetch_url"
+          ? input.url ?? ""
+          : getMcpToolName(
+              input.mcpServerName ?? "",
+              input.mcpToolName ?? "",
+            );
     const action = this.tracker.log({
       type: actionType,
       path: actionPath,
@@ -75,6 +88,8 @@ export class ToolApprovalGate {
         cwd: input.cwd,
         url: input.url,
         method: input.method,
+        mcpServerName: input.mcpServerName,
+        mcpToolName: input.mcpToolName,
       },
       status: "pending",
     });
@@ -87,6 +102,9 @@ export class ToolApprovalGate {
       cwd: input.cwd,
       url: input.url,
       method: input.method,
+      mcpServerName: input.mcpServerName,
+      mcpToolName: input.mcpToolName,
+      mcpArguments: input.mcpArguments,
     };
 
     return new Promise((resolve, reject) => {

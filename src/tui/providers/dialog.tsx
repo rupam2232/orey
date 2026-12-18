@@ -116,7 +116,7 @@ function Dialog({ currentDialog, close }: DialogProps) {
         flexDirection="column"
         gap={1}
         onMouseDown={(e) => e.stopPropagation()}
-        backgroundColor={colors.surface}
+        backgroundColor={colors.background}
       >
         <box
           paddingBottom={1}
