@@ -142,11 +142,24 @@ export function createAgentTools(
   return {
     read_file: tool({
       description:
-        "Read a text file from the workspace. Use a path relative to the project root.",
+        "Read a text file from the workspace, optionally selecting an inclusive 1-based line range. An end line beyond EOF is clamped to the last line.",
       inputSchema: z.object({
         path: z.string().describe("Relative file path"),
+        start_line: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Optional first line to read, starting at 1"),
+        end_line: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Optional inclusive last line to read; values beyond EOF read to EOF"),
       }),
-      execute: async ({ path: p }) => executor.readFile(p),
+      execute: async ({ path: p, start_line, end_line }) =>
+        executor.readFile(p, start_line, end_line),
     }),
 
     create_file: tool({
@@ -203,9 +216,12 @@ export function createAgentTools(
 
     search_files: tool({
       description:
-        'Find files matching a glob pattern (e.g. "*.ts", "**/*.md"). Optional content substring filter.',
+        'Find files matching a glob pattern from the workspace root by default (e.g. "*.ts", "**/*.md"). Optional content substring filter.',
       inputSchema: z.object({
-        root: z.string().describe("Directory to search, relative to root"),
+        root: z
+          .string()
+          .default(".")
+          .describe("Directory to search, relative to the workspace root"),
         pattern: z
           .string()
           .describe("Glob-like pattern using * and ** (forward slashes)"),
@@ -213,11 +229,23 @@ export function createAgentTools(
           .string()
           .optional()
           .describe(
-            `Optional substring to filter files by content. Supports these file types: ${Array.from(executor.textExtensions()).join(", ")}`,
+            "Optional substring to filter files detected as UTF-8 text.",
           ),
       }),
       execute: async ({ root, pattern, content_contains }) =>
         executor.searchFiles(root, pattern, content_contains),
+    }),
+
+    get_path_info: tool({
+      description:
+        "Get metadata for a workspace file or directory. Files include name, extension, size, and text line count; directories include recursive file/folder counts and total size.",
+      inputSchema: z.object({
+        path: z
+          .string()
+          .default(".")
+          .describe("File or directory path relative to the workspace root"),
+      }),
+      execute: async ({ path: p }) => executor.getPathInfo(p),
     }),
 
     analyze_codebase: tool({
@@ -258,18 +286,22 @@ export function createAgentTools(
 
     list_skills: tool({
       description:
-        "List absolute paths to SKILL.md files under configured skill directories (Cursor / Claude).",
+        "List available Agent Skills with their names and descriptions from workspace and global .agents/skills directories.",
       inputSchema: z.object({}),
       execute: async () => executor.listSkills(),
     }),
 
     read_skill: tool({
       description:
-        "Read a SKILL.md file. Path must be absolute and under skill roots, or use a path returned by list_skills.",
+        "Read a skill's instructions or a supporting file inside that skill. Use the exact skill name from list_skills.",
       inputSchema: z.object({
-        path: z.string().describe("Absolute path to SKILL.md file"),
+        name: z.string().describe("Exact skill name from list_skills"),
+        file: z
+          .string()
+          .optional()
+          .describe("Optional path relative to the skill folder, such as references/guide.md"),
       }),
-      execute: async ({ path: p }) => executor.readSkill(p),
+      execute: async ({ name, file }) => executor.readSkill(name, file),
     }),
   };
 }

@@ -1,14 +1,20 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { homedir } from "node:os";
 import type { AgentConfig, ActionLog } from "./types";
 import { ActionTracker } from "./action-tracker";
+import {
+  discoverSkills,
+  formatSkillCatalog,
+  readSkillResource,
+} from "@/lib/skills";
 
 type ApplyChangesInput = Pick<ActionLog, "type" | "path"> & {
   before?: string;
   after?: string;
 };
+
+const TEXT_FILE_DETECTION_SAMPLE_SIZE = 8192;
 
 export class ToolExecutor {
   private overlay = new Map<string, string>();
@@ -66,28 +72,38 @@ export class ToolExecutor {
   }
 
   private isProbablyTextFile(filePath: string): boolean {
-    const ext = path.extname(filePath).toLowerCase();
-    return this.textExtensions().has(ext) || ext === "";
-  }
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const fileSize = fs.fstatSync(fd).size;
+      const sample = Buffer.alloc(
+        Math.min(fileSize, TEXT_FILE_DETECTION_SAMPLE_SIZE),
+      );
+      const bytesRead = fs.readSync(fd, sample, 0, sample.length, 0);
+      const bytes = sample.subarray(0, bytesRead);
+      const hasBinaryControlBytes = bytes.some(
+        (byte) =>
+          byte === 0x7f ||
+          (byte < 0x20 &&
+            byte !== 0x09 &&
+            byte !== 0x0a &&
+            byte !== 0x0b &&
+            byte !== 0x0c &&
+            byte !== 0x0d),
+      );
+      if (hasBinaryControlBytes) return false;
 
-  textExtensions() {
-    return new Set([
-      ".ts",
-      ".tsx",
-      ".js",
-      ".jsx",
-      ".mjs",
-      ".cjs",
-      ".json",
-      ".md",
-      ".mdx",
-      ".css",
-      ".html",
-      ".yml",
-      ".yaml",
-      ".toml",
-      ".txt",
-    ]);
+      try {
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+          stream: bytesRead < fileSize,
+        });
+      } catch (error: unknown) {
+        if (error instanceof TypeError) return false;
+        throw error;
+      }
+      return true;
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 
   getEffectiveText(rel: string): string | undefined {
@@ -99,20 +115,43 @@ export class ToolExecutor {
     return fs.readFileSync(abs, "utf8");
   }
 
-  readFile(rel: string): string {
+  readFile(
+    rel: string,
+    startLine?: number,
+    endLine?: number,
+  ): string {
     this.assertNotExcluded(rel, "read_file");
     const abs = this.resolveSafe(rel);
     if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
       throw new Error(`File not found: ${rel}`);
     }
     const text = fs.readFileSync(abs, "utf8");
+    let output = text;
+    if (startLine !== undefined || endLine !== undefined) {
+      const lines = text.split(/\r\n|\n|\r/);
+      if (text.endsWith("\n") || text.endsWith("\r")) lines.pop();
+      const firstLine = Math.max(1, startLine ?? 1);
+      const lastLine = Math.min(lines.length, endLine ?? lines.length);
+      const lineEnding = text.includes("\r\n")
+        ? "\r\n"
+        : text.includes("\r")
+          ? "\r"
+          : "\n";
+      output =
+        firstLine > lastLine
+          ? ""
+          : lines.slice(firstLine - 1, lastLine).join(lineEnding);
+      if (output && lastLine === lines.length && /(?:\r\n|\n|\r)$/.test(text)) {
+        output += lineEnding;
+      }
+    }
     this.tracker.log({
       type: "code_analysis",
       path: this.norm(rel),
-      details: { after: text, toolName: "read_file" },
+      details: { after: output, toolName: "read_file" },
       status: "executed",
     });
-    return text;
+    return output;
   }
 
   createFile(rel: string, content: string): string {
@@ -284,6 +323,77 @@ export class ToolExecutor {
     return out || "(no matches)";
   }
 
+  getPathInfo(rel: string): string {
+    this.assertNotExcluded(rel, "get_path_info");
+    const abs = this.resolveSafe(rel);
+    if (!fs.existsSync(abs)) {
+      throw new Error(`get_path_info: not found: ${rel}`);
+    }
+
+    const stats = fs.statSync(abs);
+    const name = path.basename(abs) || abs;
+    let info: string;
+    if (stats.isFile()) {
+      const extension = path.extname(name);
+      const details = [
+        `Path: ${this.norm(rel) || "."}`,
+        "Type: file",
+        `Name: ${name}`,
+        `Extension: ${extension || "(none)"}`,
+        `Size: ${stats.size} bytes`,
+      ];
+      if (this.isProbablyTextFile(abs)) {
+        const content = fs.readFileSync(abs, "utf8");
+        const lines = content.split(/\r\n|\n|\r/);
+        if (content.endsWith("\n") || content.endsWith("\r")) lines.pop();
+        details.push(`Lines: ${content.length === 0 ? 0 : lines.length}`);
+      }
+      info = details.join("\n");
+    } else if (stats.isDirectory()) {
+      let files = 0;
+      let directories = 0;
+      let size = 0;
+      const walk = (directory: string) => {
+        for (const entry of fs.readdirSync(directory, {
+          withFileTypes: true,
+        })) {
+          const fullPath = path.join(directory, entry.name);
+          const relativePath = path.relative(
+            this.config.codebasePath,
+            fullPath,
+          );
+          if (this.excluded(relativePath)) continue;
+          if (entry.isDirectory()) {
+            directories++;
+            walk(fullPath);
+          } else if (entry.isFile()) {
+            files++;
+            size += fs.statSync(fullPath).size;
+          }
+        }
+      };
+      walk(abs);
+      info = [
+        `Path: ${this.norm(rel) || "."}`,
+        "Type: directory",
+        `Name: ${name}`,
+        `Files (recursive): ${files}`,
+        `Directories (recursive): ${directories}`,
+        `Total size: ${size} bytes`,
+      ].join("\n");
+    } else {
+      throw new Error(`get_path_info: unsupported filesystem entry: ${rel}`);
+    }
+
+    this.tracker.log({
+      type: "code_analysis",
+      path: this.norm(rel),
+      details: { after: info, toolName: "get_path_info" },
+      status: "executed",
+    });
+    return info;
+  }
+
   analyzeCodebase(rootRel: string): string {
     const rootAbs = this.resolveSafe(rootRel);
     if (!fs.existsSync(rootAbs)) {
@@ -408,49 +518,28 @@ export class ToolExecutor {
     });
   }
 
-  skillRoots(): string[] {
-    return [
-      path.join(homedir(), ".cursor/skills-cursor"),
-      path.join(homedir(), ".claude/skills"),
-    ];
-  }
-
   listSkills(): string {
-    const lines: string[] = [];
-    for (const root of this.skillRoots()) {
-      if (!fs.existsSync(root)) continue;
-      const walk = (dir: string) => {
-        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, ent.name);
-          if (ent.isDirectory()) walk(full);
-          else if (ent.name === "SKILL.md") lines.push(full);
-        }
-      };
-      walk(root);
-    }
-    const out = lines.sort().join("\n");
+    const out = formatSkillCatalog(discoverSkills(this.workspacePath));
     this.tracker.log({
       type: "code_analysis",
       path: "skills",
-      details: { after: out || "(none)", toolName: "list_skills" },
+      details: { after: out, toolName: "list_skills" },
       status: "executed",
     });
-    return out || "(none)";
+    return out;
   }
 
-  readSkill(skillPath: string): string {
-    const abs = path.isAbsolute(skillPath)
-      ? path.normalize(skillPath)
-      : path.normalize(path.resolve(this.config.codebasePath, skillPath));
-    const allowed = this.skillRoots().some((root) => {
-      const r = path.resolve(root);
-      return abs === r || abs.startsWith(r + path.sep);
-    });
-    if (!allowed) throw new Error("read_skill: outside skill roots");
-    const text = fs.readFileSync(abs, "utf8");
+  readSkill(name: string, file?: string): string {
+    const skill = discoverSkills(this.workspacePath).skills.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!skill) throw new Error(`Unknown skill: ${name}`);
+
+    const relativePath = file ?? "SKILL.md";
+    const text = readSkillResource(skill, relativePath);
     this.tracker.log({
       type: "code_analysis",
-      path: abs,
+      path: path.join(path.dirname(skill.filePath), relativePath),
       details: { after: text, toolName: "read_skill" },
       status: "executed",
     });

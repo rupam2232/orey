@@ -19,12 +19,13 @@ It combines read-only codebase intelligence, structured planning, and an agent t
 
 - Terminal-first workflow built with OpenTUI.
 - Agent mode with inline file-change diffs and per-action revert.
-- Approval prompts before shell commands and direct URL requests.
+- Approval prompts before shell commands, direct URL requests, and MCP calls.
 - Plan mode for structured implementation planning.
 - Ask mode for read-only codebase questions.
 - OpenRouter model selection from inside the terminal UI.
 - Supports multiple themes with live preview and persistent selection.
 - Optional Firecrawl web search and crawling.
+- MCP server tools in Agent mode, with approval before each call.
 - Persistent local sessions and configuration under `~/.orey`.
 - Native binaries for Linux, macOS, and Windows.
 
@@ -144,6 +145,7 @@ Type `/` in the prompt to open the command menu.
 /models    Configure the provider, API key, and model
 /theme     Preview and choose the terminal color theme
 /web       Configure Firecrawl web access
+/mcp       Manage configured MCP servers
 /sessions  Browse previous local sessions
 /exit      Quit Orey
 ```
@@ -170,7 +172,7 @@ Orey retrieves the available models from OpenRouter so you can choose the model 
 
 File and folder mutations are applied immediately. Orey shows each mutation as a tool call in chat, with its diff or result available by expanding the entry. Use **Revert** beside an individual file or folder change to undo that action. Revert history stays in memory while Orey is open; after restarting the app, previous changes remain visible in chat but can no longer be reverted.
 
-Before running a shell command or making a direct URL request, Orey displays an approval card with the command and working directory, or the HTTP method and URL. You can allow that request once or reject it.
+Before running a shell command or making a direct URL request, Orey displays an approval card with the command and working directory, or the HTTP method and URL. MCP calls also show the server, tool, and arguments before execution. You can allow each request once or reject it.
 
 ## Web Access
 
@@ -182,6 +184,112 @@ Web search and crawling are optional and use [Firecrawl](https://www.firecrawl.d
 4. Press `Alt+W` to enable or disable web search and crawling.
 
 The `fetch_url` tool is separate from Firecrawl: it makes a direct HTTP request and asks for your approval before each request. Redirects are followed after approval. It does not require Firecrawl to be configured.
+
+## Agent Skills
+
+Orey discovers Agent Skills from these shared
+locations:
+
+```text
+<workspace>/.agents/skills/<skill-name>/SKILL.md
+<workspace>/.agent/skills/<skill-name>/SKILL.md
+~/.agents/skills/<skill-name>/SKILL.md
+~/.agent/skills/<skill-name>/SKILL.md
+```
+
+For a nested working directory, Orey also checks both `.agents/skills/` and
+`.agent/skills/` in each parent directory up to the nearest Git repository
+root. More-specific workspace locations take precedence over parent and global
+locations. When duplicate names exist at the same directory level,
+`.agents/skills/` takes precedence over `.agent/skills/`.
+
+Each skill folder needs a `SKILL.md` with YAML frontmatter containing a
+lowercase, hyphenated `name` matching the folder name and a `description`:
+
+```markdown
+---
+name: test-changes
+description: Finds and runs relevant tests after a code change.
+---
+
+# Test changes
+
+Follow the repository's documented test workflow.
+```
+
+Type `/` in the prompt to browse available skills, or invoke one directly with
+`/test-changes` followed by an optional request. Orey supplies skill names and
+descriptions to the model for relevance matching; it reads the full instructions
+only when a skill is explicitly invoked or the model selects it. Referenced
+supporting files can be read from inside that skill's folder. Skill instructions
+do not grant permission to run scripts or other actions.
+
+## MCP Servers
+
+Orey can connect to Model Context Protocol (MCP) servers using the AI SDK MCP
+client. MCP server settings are kept separately from general settings in:
+
+```text
+~/.orey/mcp-config.json
+```
+
+Use `/mcp` to add, edit, enable, disable, test, or remove servers from the
+terminal interface. The first server you add creates the config file for you.
+Press **O** in `/mcp` to open the raw JSON file in your operating system's
+default editor. You can also edit it manually; local servers use the `local`
+type and start as child processes, while remote servers use the `http` type:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "type": "local",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "C:\\coding\\your-project"
+      ],
+      "tools": ["*"]
+    },
+    "stitch": {
+      "type": "http",
+      "url": "https://stitch.example.com/mcp",
+      "headers": {
+        "X-Api-Key": "${STITCH_API_KEY}"
+      },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+Set environment variables before launching Orey so values like
+`${STITCH_API_KEY}` can be resolved. Avoid putting API keys directly in the
+config file. Each server can optionally set `"enabled": false` to disable it,
+and `tools` can be `"*"` or a list of allowed tool names. When omitted,
+`tools` defaults to `"*"`.
+
+In `/mcp`, select a server and press **Enter** to enable or disable it, **T** to
+test its connection and report its tools, **A** to add, **E** to edit, **D** to
+remove, **O** to open the raw config, or **R** to reload changes made externally.
+MCP tools are available in **Agent** mode only. Orey asks
+for approval before every MCP call. Each tool gets one provider-compatible name
+that Orey uses for model calls, chat history, and approval cards. For example,
+the `read_file` tool from a server named `filesystem` is shown as
+`mcp_filesystem_read_file`. Names use lowercase letters, digits, and underscores
+and are limited to 64 characters. Long names get a deterministic suffix, and
+Orey reports a collision instead of silently replacing a tool. Orey keeps the
+original server and tool names for routing calls to the MCP server. Approved
+tool arguments and results may be saved with the session. MCP connections time
+out after 30 seconds; tool calls time out after 60 seconds and their output is
+capped.
+
+Only configure MCP servers you trust. Local entries execute the configured
+command, and remote entries send requests and configured headers to the
+configured server. Orey rejects redirects and requires HTTPS for non-local HTTP
+servers. The HTTP transport does not provide DNS-rebinding or private-network
+address protection, so do not use untrusted remote server URLs.
 
 ## CLI Options
 
@@ -204,9 +312,10 @@ Privacy is a core part of Orey:
 - **No tracking:** Orey does not include analytics, telemetry, or usage tracking.
 - **Explicit model requests:** Repository content and prompts leave your machine only when they are needed for a request to the AI model you selected. Model providers then handles that data under its own policies.
 - **Firecrawl requests:** Web search and crawling use your Firecrawl account and are subject to Firecrawl's policies.
+- **MCP servers:** Configured servers run locally or receive requests from Orey. Review the server configuration and requested tool arguments before approving a call.
 - **Direct URL requests:** `fetch_url` contacts the requested site directly after you approve each request. Redirects are followed, and the destination site may receive the request.
 
-Orey does not silently collect or retain your project data. Keep `~/.orey/config.json` private because it contains your API credentials.
+Orey does not silently collect or retain your project data. Keep `~/.orey/config.json` and `~/.orey/mcp-config.json` private because they may contain credentials.
 
 ## Releases
 

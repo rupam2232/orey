@@ -1,12 +1,12 @@
 import type { RefObject } from "react";
 import { ScrollBoxRenderable, TextAttributes } from "@opentui/core";
-import { filterCommands } from "./filter-commands";
+import type { Command } from "@/types/command";
 import { useTheme } from "@/tui/providers/theme";
 
 const MAX_VISIBLE_COMMANDS = 6;
 
 type CommandMenuProps = {
-  query: string;
+  commands: Command[];
   selectedIndex: number;
   scrollRef: RefObject<ScrollBoxRenderable | null>;
   onSelect: (index: number) => void;
@@ -14,13 +14,12 @@ type CommandMenuProps = {
 };
 
 export function CommandMenu({
-  query,
+  commands,
   selectedIndex,
   scrollRef,
   onSelect,
   onExecute,
 }: CommandMenuProps) {
-  const commands = filterCommands(query);
   const visibleHeight = Math.min(commands.length, MAX_VISIBLE_COMMANDS);
   const { colors } = useTheme();
 

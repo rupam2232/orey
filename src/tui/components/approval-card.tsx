@@ -2,6 +2,7 @@ import { TextAttributes } from "@opentui/core";
 import type { SelectOption } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useDialog } from "@/tui/providers/dialog";
+import { getMcpToolName } from "@/ai/mcp-name";
 import type { PendingToolApproval } from "@/ai/tool-approval";
 import { useKeyboardLayer } from "@/tui/providers/keyboard-layer";
 import { useTheme } from "@/tui/providers/theme";
@@ -85,6 +86,15 @@ function ApprovalDetails({
   onDecision: Props["onDecision"];
 }) {
   const isShell = approval.toolName === "execute_shell";
+  const isMcp = approval.toolName === "mcp_tool";
+  const mcpToolName = getMcpToolName(
+    approval.mcpServerName ?? "",
+    approval.mcpToolName ?? "",
+  );
+  const mcpArguments =
+    approval.mcpArguments && Object.keys(approval.mcpArguments).length > 0
+      ? JSON.stringify(approval.mcpArguments)
+      : "";
   const dialog = useDialog();
   const { isTopLayer } = useKeyboardLayer();
   const handleDecision = (approved: boolean) => {
@@ -106,6 +116,19 @@ function ApprovalDetails({
               <text>{approval.command}</text>
             </scrollbox>
           </box>
+        </>
+      ) : isMcp ? (
+        <>
+          <box flexDirection="row" gap={1} flexWrap="wrap" flexShrink={0}>
+            <text attributes={TextAttributes.DIM}>Tool</text>
+            <text>{mcpToolName}</text>
+          </box>
+          {mcpArguments && (
+            <box flexDirection="row" gap={1} flexWrap="wrap" flexShrink={0}>
+              <text attributes={TextAttributes.DIM}>Arguments</text>
+              <text wrapMode="char">{mcpArguments}</text>
+            </box>
+          )}
         </>
       ) : (
         <>
@@ -140,11 +163,29 @@ export function ApprovalCard({ approval, queuedCount, onDecision }: Props) {
   const { isTopLayer } = useKeyboardLayer();
   const { colors } = useTheme();
   const isShell = approval.toolName === "execute_shell";
+  const isMcp = approval.toolName === "mcp_tool";
+  const mcpToolName = getMcpToolName(
+    approval.mcpServerName ?? "",
+    approval.mcpToolName ?? "",
+  );
+  const mcpArguments =
+    approval.mcpArguments && Object.keys(approval.mcpArguments).length > 0
+      ? JSON.stringify(approval.mcpArguments)
+      : "";
+  const title = isShell
+    ? "Run shell command"
+    : isMcp
+      ? "Run MCP tool"
+      : "Fetch URL";
 
   const openDetails = () => {
     if (dialog.isOpen) return;
     dialog.open({
-      title: isShell ? "Review shell command" : "Review URL request",
+      title: isShell
+        ? "Review shell command"
+        : isMcp
+          ? "Review MCP tool call"
+          : "Review URL request",
       children: <ApprovalDetails approval={approval} onDecision={onDecision} />,
     });
   };
@@ -180,7 +221,7 @@ export function ApprovalCard({ approval, queuedCount, onDecision }: Props) {
       </box>
       <box flexDirection="column" gap={1} paddingBottom={1}>
         <text attributes={TextAttributes.BOLD} marginX={2}>
-          {isShell ? "Run shell command" : "Fetch URL"}
+          {title}
         </text>
         {isShell ? (
           <>
@@ -192,6 +233,11 @@ export function ApprovalCard({ approval, queuedCount, onDecision }: Props) {
               <text wrapMode="char">{preview(approval.command, 100)}</text>
             </box>
           </>
+        ) : isMcp ? (
+          <box flexDirection="row" gap={1} flexWrap="wrap">
+            <text attributes={TextAttributes.DIM}>{mcpToolName}</text>
+            {mcpArguments && <text wrapMode="char">{mcpArguments}</text>}
+          </box>
         ) : (
           <>
             <box flexDirection="row" gap={1}>

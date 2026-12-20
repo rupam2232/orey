@@ -5,7 +5,8 @@ export type ActionType =
   | "create_folder"
   | "code_analysis"
   | "execute_shell"
-  | "fetch_url";
+  | "fetch_url"
+  | "mcp_tool";
 
 export type ActionStatus =
   | "pending"
@@ -30,6 +31,8 @@ export interface ActionLog {
     cwd?: string;
     url?: string;
     method?: string;
+    mcpServerName?: string;
+    mcpToolName?: string;
     reversible?: boolean;
   };
   status: ActionStatus;

@@ -321,7 +321,7 @@ export function TextArea({ onSubmit, disabled = false }: Props) {
 
   const {
     showCommandMenu,
-    commandQuery,
+    filteredCommands,
     selectedIndex,
     scrollRef,
     handleContentChange,
@@ -442,9 +442,17 @@ export function TextArea({ onSubmit, disabled = false }: Props) {
   const handleCommandExecute = useCallback(
     (index: number) => {
       const command = resolveCommand(index);
+      const textarea = textareaRef.current;
+      if (
+        command?.kind === "skill" &&
+        textarea?.plainText.trim() === command.value
+      ) {
+        handleSubmit();
+        return;
+      }
       handleCommand(command);
     },
-    [resolveCommand, handleCommand],
+    [resolveCommand, handleCommand, handleSubmit],
   );
 
   useEffect(() => {
@@ -485,8 +493,7 @@ export function TextArea({ onSubmit, disabled = false }: Props) {
     if (disabled) return;
 
     if (showCommandMenu) {
-      const command = resolveCommand(selectedIndex);
-      handleCommand(command);
+      handleCommandExecute(selectedIndex);
       return;
     }
 
@@ -588,7 +595,7 @@ export function TextArea({ onSubmit, disabled = false }: Props) {
               backgroundColor={colors.surface}
             >
               <CommandMenu
-                query={commandQuery}
+                commands={filteredCommands}
                 selectedIndex={selectedIndex}
                 scrollRef={scrollRef}
                 onSelect={setSelectedIndex}

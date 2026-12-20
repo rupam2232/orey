@@ -111,13 +111,14 @@ function Toast({ currentToast }: ToastProps) {
       alignItems="flex-start"
       top={2}
       right={2}
-      width={Math.max(1, Math.min(60, width - 6))}
-      paddingLeft={2}
-      paddingRight={2}
-      paddingTop={1}
-      paddingBottom={1}
+      width={Math.max(1, Math.min(50, width - 6))}
+      paddingX={2}
+      paddingY={1}
       backgroundColor={colors.surface}
       borderColor={borderColor}
+      border={["left"]}
+      borderStyle="heavy"
+      zIndex={200}
     >
       <box flexDirection="column" gap={1} width="100%">
         <text fg={colors.text ?? colors.primary} wrapMode="word" width="100%">
