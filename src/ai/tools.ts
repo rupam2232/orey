@@ -258,18 +258,22 @@ export function createAgentTools(
 
     list_skills: tool({
       description:
-        "List absolute paths to SKILL.md files under configured skill directories (Cursor / Claude).",
+        "List available Agent Skills with their names and descriptions from workspace and global .agents/skills directories.",
       inputSchema: z.object({}),
       execute: async () => executor.listSkills(),
     }),
 
     read_skill: tool({
       description:
-        "Read a SKILL.md file. Path must be absolute and under skill roots, or use a path returned by list_skills.",
+        "Read a skill's instructions or a supporting file inside that skill. Use the exact skill name from list_skills.",
       inputSchema: z.object({
-        path: z.string().describe("Absolute path to SKILL.md file"),
+        name: z.string().describe("Exact skill name from list_skills"),
+        file: z
+          .string()
+          .optional()
+          .describe("Optional path relative to the skill folder, such as references/guide.md"),
       }),
-      execute: async ({ path: p }) => executor.readSkill(p),
+      execute: async ({ name, file }) => executor.readSkill(name, file),
     }),
   };
 }

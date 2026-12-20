@@ -185,6 +185,45 @@ Web search and crawling are optional and use [Firecrawl](https://www.firecrawl.d
 
 The `fetch_url` tool is separate from Firecrawl: it makes a direct HTTP request and asks for your approval before each request. Redirects are followed after approval. It does not require Firecrawl to be configured.
 
+## Agent Skills
+
+Orey discovers Agent Skills from these shared
+locations:
+
+```text
+<workspace>/.agents/skills/<skill-name>/SKILL.md
+<workspace>/.agent/skills/<skill-name>/SKILL.md
+~/.agents/skills/<skill-name>/SKILL.md
+~/.agent/skills/<skill-name>/SKILL.md
+```
+
+For a nested working directory, Orey also checks both `.agents/skills/` and
+`.agent/skills/` in each parent directory up to the nearest Git repository
+root. More-specific workspace locations take precedence over parent and global
+locations. When duplicate names exist at the same directory level,
+`.agents/skills/` takes precedence over `.agent/skills/`.
+
+Each skill folder needs a `SKILL.md` with YAML frontmatter containing a
+lowercase, hyphenated `name` matching the folder name and a `description`:
+
+```markdown
+---
+name: test-changes
+description: Finds and runs relevant tests after a code change.
+---
+
+# Test changes
+
+Follow the repository's documented test workflow.
+```
+
+Type `/` in the prompt to browse available skills, or invoke one directly with
+`/test-changes` followed by an optional request. Orey supplies skill names and
+descriptions to the model for relevance matching; it reads the full instructions
+only when a skill is explicitly invoked or the model selects it. Referenced
+supporting files can be read from inside that skill's folder. Skill instructions
+do not grant permission to run scripts or other actions.
+
 ## MCP Servers
 
 Orey can connect to Model Context Protocol (MCP) servers using the AI SDK MCP

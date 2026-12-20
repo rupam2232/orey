@@ -1,9 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { homedir } from "node:os";
 import type { AgentConfig, ActionLog } from "./types";
 import { ActionTracker } from "./action-tracker";
+import {
+  discoverSkills,
+  formatSkillCatalog,
+  readSkillResource,
+} from "@/lib/skills";
 
 type ApplyChangesInput = Pick<ActionLog, "type" | "path"> & {
   before?: string;
@@ -408,49 +412,28 @@ export class ToolExecutor {
     });
   }
 
-  skillRoots(): string[] {
-    return [
-      path.join(homedir(), ".cursor/skills-cursor"),
-      path.join(homedir(), ".claude/skills"),
-    ];
-  }
-
   listSkills(): string {
-    const lines: string[] = [];
-    for (const root of this.skillRoots()) {
-      if (!fs.existsSync(root)) continue;
-      const walk = (dir: string) => {
-        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, ent.name);
-          if (ent.isDirectory()) walk(full);
-          else if (ent.name === "SKILL.md") lines.push(full);
-        }
-      };
-      walk(root);
-    }
-    const out = lines.sort().join("\n");
+    const out = formatSkillCatalog(discoverSkills(this.workspacePath));
     this.tracker.log({
       type: "code_analysis",
       path: "skills",
-      details: { after: out || "(none)", toolName: "list_skills" },
+      details: { after: out, toolName: "list_skills" },
       status: "executed",
     });
-    return out || "(none)";
+    return out;
   }
 
-  readSkill(skillPath: string): string {
-    const abs = path.isAbsolute(skillPath)
-      ? path.normalize(skillPath)
-      : path.normalize(path.resolve(this.config.codebasePath, skillPath));
-    const allowed = this.skillRoots().some((root) => {
-      const r = path.resolve(root);
-      return abs === r || abs.startsWith(r + path.sep);
-    });
-    if (!allowed) throw new Error("read_skill: outside skill roots");
-    const text = fs.readFileSync(abs, "utf8");
+  readSkill(name: string, file?: string): string {
+    const skill = discoverSkills(this.workspacePath).skills.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!skill) throw new Error(`Unknown skill: ${name}`);
+
+    const relativePath = file ?? "SKILL.md";
+    const text = readSkillResource(skill, relativePath);
     this.tracker.log({
       type: "code_analysis",
-      path: abs,
+      path: path.join(path.dirname(skill.filePath), relativePath),
       details: { after: text, toolName: "read_skill" },
       status: "executed",
     });

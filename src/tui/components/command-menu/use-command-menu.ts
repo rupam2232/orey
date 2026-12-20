@@ -4,11 +4,13 @@ import { useKeyboard } from "@opentui/react";
 import { useKeyboardLayer } from "@/tui/providers/keyboard-layer";
 import { filterCommands } from "./filter-commands";
 import type { Command } from "@/types/command";
+import { discoverSkills, type Skill } from "@/lib/skills";
 
 export function useCommandMenu() {
   const [showCommandMenu, setShowCommandMenu] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [skills, setSkills] = useState<Skill[]>([]);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const { push, pop, isTopLayer } = useKeyboardLayer();
 
@@ -31,6 +33,7 @@ export function useCommandMenu() {
       if (text.startsWith("/") && !text.includes(" ")) {
         setCommandQuery(text);
         if (!showCommandMenu) {
+          setSkills(discoverSkills().skills);
           openMenu();
         }
         setSelectedIndex(0);
@@ -43,7 +46,7 @@ export function useCommandMenu() {
     [showCommandMenu, openMenu, closeMenu],
   );
 
-  const filteredCommands = filterCommands(commandQuery);
+  const filteredCommands = filterCommands(commandQuery, skills);
 
   const resolveCommand = useCallback(
     (index: number): Command | undefined => {
@@ -89,7 +92,7 @@ export function useCommandMenu() {
 
   return {
     showCommandMenu,
-    commandQuery,
+    filteredCommands,
     selectedIndex,
     scrollRef,
     handleContentChange,

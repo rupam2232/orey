@@ -16,6 +16,7 @@ export type Command = {
   name: string;
   description: string;
   value: string;
+  kind?: "skill";
   action?: (ctx: CommandContext) => void | Promise<void>;
 };
 
