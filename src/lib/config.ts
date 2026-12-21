@@ -36,6 +36,7 @@ export type ThemeColors = {
 export type OreyConfig = {
   theme?: ThemeColors;
   providers?: ProviderConfigList;
+  activeProviderId?: ProviderId;
   firecrawlApiKey?: string;
   webSearchEnabled?: boolean;
 };
@@ -127,14 +128,19 @@ export function setProviderModel(
     updatedAt: new Date().toISOString(),
   };
   config.providers = list;
+  config.activeProviderId = providerId;
   writeConfigRaw(config);
 }
 
 export function clearProviderConfig(providerId: ProviderId): void {
   const config = readConfigRaw();
-  if (!config.providers) return;
-  config.providers = config.providers.filter(
-    (p) => p.providerId !== providerId,
-  );
+  const clearsActiveProvider = config.activeProviderId === providerId;
+  if (!config.providers && !clearsActiveProvider) return;
+  if (config.providers) {
+    config.providers = config.providers.filter(
+      (p) => p.providerId !== providerId,
+    );
+  }
+  if (clearsActiveProvider) delete config.activeProviderId;
   writeConfigRaw(config);
 }

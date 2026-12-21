@@ -23,7 +23,11 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/google": "^4.0.147",
     "@ai-sdk/mcp": "2.0.110",
+    "@ai-sdk/openai": "^4.0.142",
+    "@ai-sdk/xai": "^5.0.68",
     "@mendable/firecrawl-js": "^4.32.0",
     "@openrouter/ai-sdk-provider": "^3.0.0",
     "@opentui/core": "^0.5.4",

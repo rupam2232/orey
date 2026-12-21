@@ -1,4 +1,9 @@
-export type ProviderId = "openrouter";
+export type ProviderId =
+  | "openrouter"
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "xai";
 
 export type ModelInfo = {
   id: string;

@@ -22,7 +22,7 @@ It combines read-only codebase intelligence, structured planning, and an agent t
 - Approval prompts before shell commands, direct URL requests, and MCP calls.
 - Plan mode for structured implementation planning.
 - Ask mode for read-only codebase questions.
-- OpenRouter model selection from inside the terminal UI.
+- OpenRouter, OpenAI, Anthropic, Google, and xAI model selection from inside the terminal UI.
 - Supports multiple themes with live preview and persistent selection.
 - Optional Firecrawl web search and crawling.
 - MCP server tools in Agent mode, with approval before each call.
@@ -106,8 +106,8 @@ orey
 On the first run:
 
 1. Type `/models` to open model settings.
-2. Select **OpenRouter**.
-3. Enter your OpenRouter API key.
+2. Select a provider.
+3. Enter that provider's API key.
 4. Choose a model.
 5. Return to the prompt and describe what you want to do.
 
@@ -162,11 +162,17 @@ restores the previously saved theme. The selection is stored in
 
 ## Model Provider
 
-Orey currently supports [OpenRouter](https://openrouter.ai/), which provides access to a wide selection of hosted and open models through one API.
+Orey supports [OpenRouter](https://openrouter.ai/), [OpenAI](https://openai.com/), [Anthropic](https://www.anthropic.com/), [Google AI](https://ai.google.dev/), and [xAI](https://x.ai/).
 
-Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys), then configure it with `/models`.
+Use `/models` to select a provider, enter its API key, and choose a model. Orey retrieves the available models directly from the selected provider. You can also enter a model ID manually if it is not shown in the list. Your active provider and model are saved and restored when Orey restarts.
 
-Orey retrieves the available models from OpenRouter so you can choose the model used by the application.
+Create and manage API keys from the provider you choose:
+
+- [OpenRouter API keys](https://openrouter.ai/keys)
+- [OpenAI API keys](https://platform.openai.com/api-keys)
+- [Anthropic API keys](https://console.anthropic.com/settings/keys)
+- [Google AI Studio API keys](https://aistudio.google.com/app/apikey)
+- [xAI API keys](https://console.x.ai/)
 
 ## Reviewing Agent Changes
 
