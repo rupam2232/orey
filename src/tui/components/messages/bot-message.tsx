@@ -131,6 +131,7 @@ function Collapsible({
   prefix = "",
   truncate = true,
   content,
+  textColor,
 }: {
   text?: string;
   isExpanded: boolean;
@@ -138,6 +139,7 @@ function Collapsible({
   prefix?: string | React.ReactNode;
   truncate?: boolean;
   content?: React.ReactNode;
+  textColor?: string;
 }) {
   const { width: terminalWidth } = useTerminalDimensionsContext();
   const boxRef = useRef<BoxRenderable | null>(null);
@@ -154,13 +156,15 @@ function Collapsible({
     return (
       <box ref={boxRef} width="100%" onMouseDown={onToggle}>
         {typeof prefix === "string" ? (
-          <text>
-            <em>- {prefix}</em>
-            <span attributes={TextAttributes.DIM}>{text}</span>
+          <text fg={textColor}>
+            <em attributes={TextAttributes.BOLD}>- {prefix}</em>
+            <span attributes={textColor ? undefined : TextAttributes.DIM}>
+              {text}
+            </span>
           </text>
         ) : (
           <box flexDirection="row" alignItems="flex-start">
-            <text attributes={TextAttributes.DIM}>- </text>
+            <text attributes={TextAttributes.BOLD}>- </text>
             {prefix}
           </box>
         )}
@@ -184,7 +188,7 @@ function Collapsible({
   return (
     <box ref={boxRef} width="100%" onMouseDown={onToggle}>
       {typeof prefix === "string" ? (
-        <text wrapMode="none" attributes={TextAttributes.DIM}>
+        <text wrapMode="none" fg={textColor} attributes={textColor ? undefined : TextAttributes.DIM}>
           <em>+ {prefix}</em>
           {truncate && truncated}
         </text>
@@ -277,6 +281,7 @@ export function BotMessage({
   isRevertAvailable,
 }: Props) {
   const modeLabel = mode === "plan" ? "Plan" : mode === "ask" ? "Ask" : "Agent";
+  const { colors } = useTheme();
 
   const [manuallyExpanded, setManuallyExpanded] = useState<Set<number>>(
     () => new Set(),
@@ -308,7 +313,18 @@ export function BotMessage({
           paddingTop={i === 0 ? 0 : 1}
           paddingX={2}
         >
-          {group.type === "reasoning" ? (
+          {group.type === "error" ? (
+            <Collapsible
+              text={group.parts.map((p) => p.type === "error" ? p.text : "").join("\n")}
+              prefix="Error: "
+              truncate={true}
+              isExpanded={
+                i === activeStreamingGroupIndex || manuallyExpanded.has(i)
+              }
+              textColor={colors.error}
+              onToggle={() => toggleExpanded(i)}
+            />
+          ) : group.type === "reasoning" ? (
             <Collapsible
               text={joinReasoningText(group.parts)}
               prefix="Thinking: "

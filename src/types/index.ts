@@ -9,6 +9,7 @@ export type ModeOption = {
 export type MessagePart =
     | { type: "text"; text: string }
     | { type: "reasoning"; text: string }
+    | { type: "error"; text: string }
     | {
         type: "tool-call";
         toolCallId: string;

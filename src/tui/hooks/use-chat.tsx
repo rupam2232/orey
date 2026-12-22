@@ -552,6 +552,8 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
             if (lastTc && lastTc.type === "tool-call") {
               lastTc.state = "output-error";
               lastTc.errorText = errText;
+            } else {
+              currentAssistantParts.push({ type: "error", text: errText });
             }
           }
 
