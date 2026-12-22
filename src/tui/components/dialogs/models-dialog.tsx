@@ -501,7 +501,7 @@ function ManualModelInput({
       <input
         ref={inputRef}
         onSubmit={handleSubmit}
-        placeholder="e.g. anthropic/claude-3.5-sonnet"
+        placeholder="Enter a model ID"
       />
       <box flexDirection="row" gap={2} marginTop={1}>
         <text>

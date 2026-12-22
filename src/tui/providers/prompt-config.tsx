@@ -12,8 +12,9 @@ import type {
   ProviderId,
 } from "@/ai/providers/types";
 import { resolveModel } from "@/ai/config";
+import { resolveInitialProvider } from "@/ai/providers/selection";
 import { MODES as MODESCONST } from "@/constants/modes";
-import { getProviderConfig } from "@/lib/config";
+import { getProviderConfig, readConfig } from "@/lib/config";
 
 type PromptConfigContextValue = {
   mode: ModeType;
@@ -37,14 +38,14 @@ const MODES = MODESCONST.map((m) => m.id);
 
 const PROVIDER_PRIORITY: ProviderId[] = [
   "openrouter",
+  "openai",
+  "anthropic",
+  "google",
+  "xai",
 ];
 
 function loadInitialProvider(): ProviderId | null {
-  for (const id of PROVIDER_PRIORITY) {
-    const cfg = getProviderConfig(id);
-    if (cfg?.apiKey) return id;
-  }
-  return null;
+  return resolveInitialProvider(readConfig(), PROVIDER_PRIORITY);
 }
 
 function loadInitialModel(providerId: ProviderId | null): string {
