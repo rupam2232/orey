@@ -168,7 +168,11 @@ function Collapsible({
             {prefix}
           </box>
         )}
-        {content && <box marginTop={1} paddingY={1}>{content}</box>}
+        {content && (
+          <box marginTop={1} paddingY={1}>
+            {content}
+          </box>
+        )}
       </box>
     );
   }
@@ -188,7 +192,11 @@ function Collapsible({
   return (
     <box ref={boxRef} width="100%" onMouseDown={onToggle}>
       {typeof prefix === "string" ? (
-        <text wrapMode="none" fg={textColor} attributes={textColor ? undefined : TextAttributes.DIM}>
+        <text
+          wrapMode="none"
+          fg={textColor}
+          attributes={textColor ? undefined : TextAttributes.DIM}
+        >
           <em>+ {prefix}</em>
           {truncate && truncated}
         </text>
@@ -315,7 +323,9 @@ export function BotMessage({
         >
           {group.type === "error" ? (
             <Collapsible
-              text={group.parts.map((p) => p.type === "error" ? p.text : "").join("\n")}
+              text={group.parts
+                .map((p) => (p.type === "error" ? p.text : ""))
+                .join("\n")}
               prefix="Error: "
               truncate={true}
               isExpanded={
@@ -354,6 +364,17 @@ export function BotMessage({
                               type={part.change.type}
                               path={part.change.path}
                               patch={part.change.patch}
+                              isDiff={true}
+                            />
+                          ) : part.toolName === "read_file" ? (
+                            <CodeOutput
+                              type="read_file"
+                              path={
+                                ((part.args as Record<string, unknown>)
+                                  .path as string) ?? ""
+                              }
+                              code={String(part.output)}
+                              isDiff={false}
                             />
                           ) : (
                             <text

@@ -31,24 +31,27 @@ export function McpDialogContent() {
   const [adding, setAdding] = useState(false);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
 
-  const reload = useCallback((notifySuccess = false) => {
-    try {
-      setConfig(readMcpConfig());
-      if (notifySuccess) {
+  const reload = useCallback(
+    (notifySuccess = false) => {
+      try {
+        setConfig(readMcpConfig());
+        if (notifySuccess) {
+          toast.show({
+            variant: "success",
+            message: "MCP configuration reloaded",
+          });
+        }
+      } catch (loadError: unknown) {
+        setConfig(null);
         toast.show({
-          variant: "success",
-          message: "MCP configuration reloaded",
+          variant: "error",
+          message:
+            loadError instanceof Error ? loadError.message : String(loadError),
         });
       }
-    } catch (loadError: unknown) {
-      setConfig(null);
-      toast.show({
-        variant: "error",
-        message:
-          loadError instanceof Error ? loadError.message : String(loadError),
-      });
-    }
-  }, [toast]);
+    },
+    [toast],
+  );
 
   useEffect(() => {
     reload();
@@ -79,29 +82,32 @@ export function McpDialogContent() {
     [reload, toast],
   );
 
-  const testServer = useCallback(async (server: ServerEntry) => {
-    setBusy(true);
-    toast.show({
-      variant: "info",
-      message: `Connecting to ${server[0]}...`,
-    });
-    try {
-      const tools = await connectMcpServer(server[0], server[1]);
+  const testServer = useCallback(
+    async (server: ServerEntry) => {
+      setBusy(true);
       toast.show({
-        variant: "success",
-        message: `${server[0]} connected; discovered ${tools.length} tool(s): ${tools.join(", ") || "(none)"}`,
-        duration: 5000,
+        variant: "info",
+        message: `Connecting to ${server[0]}...`,
       });
-    } catch (testError: unknown) {
-      toast.show({
-        variant: "error",
-        message:
-          testError instanceof Error ? testError.message : String(testError),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }, [toast]);
+      try {
+        const tools = await connectMcpServer(server[0], server[1]);
+        toast.show({
+          variant: "success",
+          message: `${server[0]} connected; discovered ${tools.length} tool(s): ${tools.join(", ") || "(none)"}`,
+          duration: 5000,
+        });
+      } catch (testError: unknown) {
+        toast.show({
+          variant: "error",
+          message:
+            testError instanceof Error ? testError.message : String(testError),
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [toast],
+  );
 
   const saveServer = useCallback(
     (name: string, server: McpServerConfig, originalName?: string) => {
@@ -229,9 +235,6 @@ export function McpDialogContent() {
 
   return (
     <box flexDirection="column" gap={1}>
-      <text attributes={TextAttributes.DIM}>
-        Config: {getMcpConfigPath()}
-      </text>
       {servers.length === 0 ? (
         <text attributes={TextAttributes.DIM}>
           No MCP servers configured. Press A to add one or O to open the raw
@@ -254,8 +257,8 @@ export function McpDialogContent() {
                 <text
                   fg={
                     isSelected
-                      ? colors.selectedText ?? colors.background
-                      : colors.text ?? colors.primary
+                      ? (colors.selectedText ?? colors.background)
+                      : (colors.text ?? colors.primary)
                   }
                 >
                   {name} ({server.type})
@@ -264,7 +267,7 @@ export function McpDialogContent() {
                   fg={
                     server.enabled
                       ? colors.success
-                      : colors.textMuted ?? colors.secondary
+                      : (colors.textMuted ?? colors.secondary)
                   }
                 >
                   {server.enabled ? "enabled" : "disabled"}
@@ -279,13 +282,23 @@ export function McpDialogContent() {
           <text fg={colors.warning ?? colors.secondary}>
             Remove {selected[0]}?
           </text>
-          <text onMouseDown={deleteSelected}>Y confirm</text>
-          <text onMouseDown={() => setConfirmingRemoval(false)}>N cancel</text>
+          <text onMouseDown={deleteSelected}>
+            Y{" "}<span attributes={TextAttributes.DIM}>confirm ·</span>
+          </text>
+          <text onMouseDown={() => setConfirmingRemoval(false)}>
+            N{" "}<span attributes={TextAttributes.DIM}>cancel</span>
+          </text>
         </box>
       )}
-      <text attributes={TextAttributes.DIM}>
-        ↑/↓ select · Enter toggle · A add · E edit · D remove · T test · O open
-        config · R reload
+      <text>
+        ↑/↓ <span attributes={TextAttributes.DIM}>select ·</span>{" "}
+        ↵ <span attributes={TextAttributes.DIM}>toggle ·</span>{" "}
+        a <span attributes={TextAttributes.DIM}>add ·</span>{" "}
+        e <span attributes={TextAttributes.DIM}>edit ·</span>{" "}
+        d <span attributes={TextAttributes.DIM}>remove ·</span>{" "}
+        t <span attributes={TextAttributes.DIM}>test ·</span>{" "}
+        o <span attributes={TextAttributes.DIM}>open config ·</span>{" "}
+        r <span attributes={TextAttributes.DIM}>reload</span>
       </text>
       {busy && <text attributes={TextAttributes.DIM}>Connecting...</text>}
     </box>

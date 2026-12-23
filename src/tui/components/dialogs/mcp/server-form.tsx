@@ -52,12 +52,12 @@ export function McpServerForm({
   const server = initial?.[1];
   const draft = useRef({
     command: server?.type === "local" ? server.command : "",
-    args: server?.type === "local" ? JSON.stringify(server.args ?? []) : "[]",
+    args: server?.type === "local" && server.args  ? JSON.stringify(server.args) : "",
     cwd: server?.type === "local" ? server.cwd ?? "" : "",
-    env: server?.type === "local" ? JSON.stringify(server.env ?? {}) : "{}",
+    env: server?.type === "local" && server.env ? JSON.stringify(server.env) : "",
     url: server?.type === "http" ? server.url : "",
     headers:
-      server?.type === "http" ? JSON.stringify(server.headers ?? {}) : "{}",
+      server?.type === "http" && server.headers ? JSON.stringify(server.headers) : "",
   });
 
   useEffect(() => {
@@ -132,12 +132,12 @@ export function McpServerForm({
       if (nextType === type) return;
       if (type === "local") {
         draft.current.command = commandRef.current?.value ?? "";
-        draft.current.args = argsRef.current?.value ?? "[]";
+        draft.current.args = argsRef.current?.value ?? "";
         draft.current.cwd = cwdRef.current?.value ?? "";
-        draft.current.env = envRef.current?.value ?? "{}";
+        draft.current.env = envRef.current?.value ?? "";
       } else {
         draft.current.url = urlRef.current?.value ?? "";
-        draft.current.headers = headersRef.current?.value ?? "{}";
+        draft.current.headers = headersRef.current?.value ?? "";
       }
       setType(nextType);
     },
@@ -300,8 +300,8 @@ export function McpServerForm({
                 }
               }}
             />
-            <text fg={colors.textMuted ?? colors.secondary}>
-              ←/→ choose · Enter confirm · Tab to continue
+            <text>
+              ←/→ <span attributes={TextAttributes.DIM}>choose</span>
             </text>
           </box>
           {type === "local" ? (
@@ -344,7 +344,7 @@ export function McpServerForm({
                   focused={focusIndex === 4}
                   onMouseDown={() => setFocusIndex(4)}
                   onSubmit={save}
-                  placeholder="D:\\workspace"
+                  placeholder="C:\workspace"
                   {...inputColors(colors)}
                 />
               </FormField>
@@ -414,15 +414,15 @@ export function McpServerForm({
       </scrollbox>
       <box flexDirection="row" justifyContent="space-between" flexWrap="wrap">
         <box flexDirection="row" gap={2}>
-          <text fg={colors.success} onMouseDown={save}>
-            Enter / Ctrl+S · Save
+          <text onMouseDown={save}>
+             <span fg={colors.success}>↵ / ctrl+s</span> save
           </text>
-          <text fg={colors.textMuted ?? colors.secondary} onMouseDown={onCancel}>
-            Alt+B · Back
+          <text onMouseDown={onCancel}>
+            <span fg={colors.error}>alt+b</span> back
           </text>
         </box>
-        <text fg={colors.textMuted ?? colors.secondary}>
-          Tab / Shift+Tab · Move between fields · Esc closes dialog
+        <text>
+          <span fg={colors.warning ?? colors.secondary}>tab / shift+tab</span> move between fields
         </text>
       </box>
     </box>
