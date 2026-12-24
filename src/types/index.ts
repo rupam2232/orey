@@ -43,5 +43,9 @@ export type Message = {
         durationMs?: number;
         createdAt?: string;
         updatedAt?: string;
+        workspaceMentions?: Array<{
+            path: string;
+            kind: "file" | "directory";
+        }>;
     };
 };

@@ -99,4 +99,57 @@ describe("ToolExecutor file inspection", () => {
       fs.rmSync(workspace, { recursive: true, force: true });
     }
   });
+
+  it("blocks default and root .gitignore paths from direct file tools", () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "orey-ignore-"));
+    fs.mkdirSync(path.join(workspace, "private-data"), { recursive: true });
+    fs.mkdirSync(path.join(workspace, "coverage"), { recursive: true });
+    fs.mkdirSync(path.join(workspace, "node_modules"), { recursive: true });
+    fs.writeFileSync(
+      path.join(workspace, ".gitignore"),
+      "private-data/\ncoverage/\n*.secret\n",
+    );
+    fs.writeFileSync(path.join(workspace, ".env.local"), "secret");
+    fs.writeFileSync(path.join(workspace, "private-data", "secret.txt"), "needle");
+    fs.writeFileSync(path.join(workspace, "coverage", "report.txt"), "needle");
+    fs.writeFileSync(path.join(workspace, "node_modules", "package.js"), "needle");
+    fs.writeFileSync(path.join(workspace, "credentials.secret"), "needle");
+    fs.writeFileSync(path.join(workspace, "src.txt"), "visible");
+    const executor = createExecutor(workspace);
+
+    try {
+      expect(() => executor.readFile(".env.local")).toThrow("excluded by policy");
+      expect(() => executor.readFile("private-data/secret.txt")).toThrow(
+        "excluded by policy",
+      );
+      expect(() =>
+        executor.modifyFile("private-data/secret.txt", "changed"),
+      ).toThrow("excluded by policy");
+      expect(() => executor.deleteFile("private-data/secret.txt")).toThrow(
+        "excluded by policy",
+      );
+      expect(() => executor.getPathInfo("coverage")).toThrow(
+        "excluded by policy",
+      );
+      expect(() => executor.analyzeCodebase("node_modules")).toThrow(
+        "excluded by policy",
+      );
+      expect(executor.listFiles(".", true)).not.toContain("private-data");
+      expect(executor.searchFiles(".", "*", "needle")).not.toContain(
+        "credentials.secret",
+      );
+      expect(executor.searchFiles(".", "*", "needle")).toBe("(no matches)");
+      expect(() => executor.createFile("coverage/new.txt", "blocked")).toThrow(
+        "excluded by policy",
+      );
+      expect(() => executor.createFolder("build/cache")).toThrow(
+        "excluded by policy",
+      );
+      expect(fs.existsSync(path.join(workspace, "coverage", "new.txt"))).toBe(
+        false,
+      );
+    } finally {
+      fs.rmSync(workspace, { recursive: true, force: true });
+    }
+  });
 });

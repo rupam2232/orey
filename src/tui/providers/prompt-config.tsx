@@ -15,6 +15,7 @@ import { resolveModel } from "@/ai/config";
 import { resolveInitialProvider } from "@/ai/providers/selection";
 import { MODES as MODESCONST } from "@/constants/modes";
 import { getProviderConfig, readConfig } from "@/lib/config";
+import { useToast } from "./toast";
 
 type PromptConfigContextValue = {
   mode: ModeType;
@@ -66,6 +67,7 @@ export function PromptConfigProvider({
 }: {
   children: ReactNode;
 }): ReactNode {
+  const toast = useToast();
   const [mode, setMode] = useState<ModeType>("agent");
   const [providerId, setProviderId] = useState<ProviderId | null>(
     () => loadInitialProvider(),
@@ -76,12 +78,19 @@ export function PromptConfigProvider({
   const [keyVersion, setKeyVersion] = useState(0);
 
   const toggleMode = useCallback(() => {
-    setMode((prev) => {
-      const idx = MODES.indexOf(prev);
-      const nextIdx = (idx + 1) % MODES.length;
-      return MODES[nextIdx]!;
-    });
-  }, []);
+    const idx = MODES.indexOf(mode);
+    const nextIdx = (idx + 1) % MODES.length;
+    let nextMode: ModeType = MODES[nextIdx]!;
+
+    setMode(nextMode);
+    if (nextMode) {
+      toast.show({
+        message: `Mode changed to: ${String(nextMode).slice(0, 1).toUpperCase()}${String(nextMode).slice(1)}`,
+        variant: "success",
+        duration: 3000,
+      });
+    }
+  }, [mode]);
 
   const setProvider = useCallback(
     (id: ProviderId) => {

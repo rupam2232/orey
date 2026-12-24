@@ -15,6 +15,11 @@ import {
   formatSkillCatalog,
   formatSkillInstructions,
 } from "@/lib/skills";
+import {
+  formatWorkspaceMentions,
+  resolveWorkspaceMentions,
+} from "@/lib/workspace-mentions";
+import { WorkspacePathPolicy } from "@/lib/workspace-path-policy";
 import type {
   PendingToolApproval,
   ToolApprovalHandler,
@@ -95,7 +100,8 @@ function buildSystemPrompt(
   availableSkills: string,
   invokedSkill?: string,
 ): string {
-  const base = `Workspace root: ${cwd}\nToday's date: ${new Date().toLocaleDateString()}`;
+  const base = `Workspace root: ${cwd}\nToday's date: ${new Date().toLocaleDateString()}
+Users may refer to workspace files or directories with @relative/path; paths with spaces use @{relative path}. Treat resolved @path references as explicit file or folder mentions; use read_file for files and list_files/search_files for directories when relevant. Workspace file tools enforce protected paths. If one rejects a requested path, explain the restriction and ask the user before requesting any explicitly approved alternative operation.`;
 
   let modeInstructions: string;
   if (mode === "agent") {
@@ -140,7 +146,14 @@ function convertMessagesForStream(messages: Message[]) {
         .map((p: MessagePart) => (p.type === "text" ? p.text : ""))
         .join("\n");
       if (text.trim()) {
-        result.push({ role: m.role, content: text });
+        result.push({
+          role: m.role,
+          content:
+            text +
+            (m.role === "user"
+              ? formatWorkspaceMentions(m.metadata?.workspaceMentions)
+              : ""),
+        });
       }
     }
   }
@@ -243,7 +256,22 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
     async (params: { userText: string; mode: ModeType; model: string }) => {
       const { userText, mode, model } = params;
       if (!userText.trim()) return;
-      const skillDiscovery = discoverSkills(process.cwd());
+      const config = defaultAgentConfig();
+      if (mode === "ask" || mode === "plan") {
+        config.tools.allowFileCreation = false;
+        config.tools.allowFileModification = false;
+        config.tools.allowFolderCreation = false;
+        config.tools.allowShellExecution = false;
+      }
+      const pathPolicy = new WorkspacePathPolicy(
+        config.codebasePath,
+        config.excludePatterns,
+      );
+      const skillDiscovery = discoverSkills(
+        config.codebasePath,
+        undefined,
+        pathPolicy,
+      );
       const skillInvocation = findSkillInvocation(
         userText,
         skillDiscovery.skills,
@@ -255,7 +283,13 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
         id: "user-" + randomUUID(),
         role: "user",
         parts: [{ type: "text", text: userText }],
-        metadata: { mode, model, createdAt: now, updatedAt: now },
+        metadata: {
+          mode,
+          model,
+          createdAt: now,
+          updatedAt: now,
+          workspaceMentions: resolveWorkspaceMentions(userText, pathPolicy),
+        },
       };
 
       const assistantMessageId = "assistant-" + randomUUID();
@@ -279,14 +313,6 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
       abortControllerRef.current = controller;
       const startTime = Date.now();
 
-      // Configure tools and executor directly from src/modes
-      const config = defaultAgentConfig();
-      if (mode === "ask" || mode === "plan") {
-        config.tools.allowFileCreation = false;
-        config.tools.allowFileModification = false;
-        config.tools.allowFolderCreation = false;
-        config.tools.allowShellExecution = false;
-      }
       const actionContext = getSessionActionContext(sessionId, config);
       const { tracker, executor } = actionContext;
       setPendingApprovals(actionContext.approvalGate.getPending());
@@ -652,7 +678,6 @@ export function useChat(sessionId: string, initialMessages: Message[] = []) {
             setStatus("error");
           }
         }
-        executor.clearStaging();
         abortControllerRef.current = null;
       }
     },

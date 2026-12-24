@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { WorkspacePathPolicy } from "./workspace-path-policy";
 
 const SKILL_FILE_NAME = "SKILL.md";
 
@@ -137,15 +138,19 @@ function parseSkill(
 export function discoverSkills(
   workspacePath = process.cwd(),
   homePath = os.homedir(),
+  pathPolicy = new WorkspacePathPolicy(workspacePath),
 ): SkillDiscovery {
   const skillsByName = new Map<string, Skill>();
   const issues: string[] = [];
 
   for (const root of getSkillRoots(workspacePath, homePath)) {
-    if (!fs.existsSync(root.path)) continue;
+    if (!fs.existsSync(root.path) || pathPolicy.isExcludedAbsolute(root.path)) {
+      continue;
+    }
 
     const visitedDirectories = new Set<string>();
     const walk = (directory: string) => {
+      if (pathPolicy.isExcludedAbsolute(directory)) return;
       let realDirectory: string;
       let entries: fs.Dirent[];
       try {
@@ -163,6 +168,7 @@ export function discoverSkills(
         a.name.localeCompare(b.name),
       )) {
         const fullPath = path.join(directory, entry.name);
+        if (pathPolicy.isExcludedAbsolute(fullPath)) continue;
         let isDirectory = entry.isDirectory();
         let isFile = entry.isFile();
         if (entry.isSymbolicLink()) {

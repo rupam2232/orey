@@ -150,6 +150,20 @@ Type `/` in the prompt to open the command menu.
 /exit      Quit Orey
 ```
 
+## Mention
+
+Use `@` in the prompt to find and mention workspace files or folders:
+
+```text
+@<name>      Browse files and folders
+```
+
+Search matches the full path, so `@example` can find folders and files in any
+location. Select a folder or file to mention it directly. Use braces for paths with spaces, such as
+`@{sample project/example folder/example file.ts}`. Workspace suggestions and
+Orey's file tools exclude protected paths and root `.gitignore` entries. Shell
+commands and MCP tools remain separate capabilities that require user approval.
+
 ## Themes
 
 Use `/theme` from the home screen or inside a session to open the theme selector.
