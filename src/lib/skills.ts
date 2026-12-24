@@ -241,6 +241,21 @@ export function findSkillInvocation(
   return { skill };
 }
 
+export function resolveActiveSkill(
+  userText: string,
+  skills: Skill[],
+  reservedCommandNames: ReadonlySet<string>,
+  previousSkillName?: string,
+): Skill | undefined {
+  const invocation = findSkillInvocation(
+    userText,
+    skills,
+    reservedCommandNames,
+  );
+  if (invocation) return invocation.skill;
+  return skills.find((candidate) => candidate.name === previousSkillName);
+}
+
 export function formatSkillCatalog(discovery: SkillDiscovery): string {
   const lines = discovery.skills.map(
     (skill) => `- ${skill.name}: ${skill.description}`,

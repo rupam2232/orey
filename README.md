@@ -129,9 +129,9 @@ Orey includes three focused modes:
 
 | Mode | Use it for |
 |------|------------|
-| **Agent** | Inspect files, apply edits, and run shell commands with approval |
-| **Plan** | Turn a goal into a short, structured implementation plan |
-| **Ask** | Ask read-only questions about a repository |
+| **Agent** | Inspect and edit files, run shell commands, and use MCP tools with approval |
+| **Plan** | Inspect the workspace and create an implementation plan; no file edits, shell, or MCP tools |
+| **Ask** | Answer questions with read-only workspace access; no file edits, shell, or MCP tools |
 
 Use `/modes` to switch modes.
 
@@ -240,9 +240,10 @@ Follow the repository's documented test workflow.
 Type `/` in the prompt to browse available skills, or invoke one directly with
 `/test-changes` followed by an optional request. Orey supplies skill names and
 descriptions to the model for relevance matching; it reads the full instructions
-only when a skill is explicitly invoked or the model selects it. Referenced
-supporting files can be read from inside that skill's folder. Skill instructions
-do not grant permission to run scripts or other actions.
+when a skill is explicitly invoked or the model selects it. An explicitly
+invoked skill remains active for related follow-up prompts in the same session;
+invoking another skill switches the active skill. Skill instructions do not grant
+permission to run scripts or other non-revertable actions without manual user approval.
 
 ## MCP Servers
 

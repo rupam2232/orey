@@ -5,6 +5,7 @@ import { readData } from "@/utils/data";
 import { useDialog } from "../../providers/dialog";
 import { DialogSearchList } from "../dialog-search-list";
 import { useTheme } from "@/tui/providers/theme";
+import type { SessionIndexItem } from "@/lib/session-storage";
 
 type SessionMeta = {
   id: string;
@@ -23,7 +24,7 @@ export function SessionsDialogContent() {
     try {
       const data = readData(OREY_PATHS.sessionsFile);
       if (data && Array.isArray(data.sessions)) {
-        setSessions(data.sessions.reverse());
+        setSessions((data.sessions as SessionIndexItem[]).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
       }
     } catch {
       setSessions([]);

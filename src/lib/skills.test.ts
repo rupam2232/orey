@@ -8,6 +8,7 @@ import {
   formatSkillCatalog,
   formatSkillInstructions,
   readSkillResource,
+  resolveActiveSkill,
 } from "./skills";
 
 function createTempDirectory(): string {
@@ -168,6 +169,34 @@ describe("Agent Skills", () => {
       ).toBeUndefined();
       expect(
         findSkillInvocation("/new", [skill], reservedNames),
+      ).toBeUndefined();
+      expect(
+        resolveActiveSkill("/test-changes", [skill], reservedNames),
+      ).toEqual(skill);
+      expect(
+        resolveActiveSkill(
+          "Continue the same task",
+          [skill],
+          reservedNames,
+          skill.name,
+        ),
+      ).toEqual(skill);
+      const replacementSkill = { ...skill, name: "release-notes" };
+      expect(
+        resolveActiveSkill(
+          "/release-notes",
+          [skill, replacementSkill],
+          reservedNames,
+          skill.name,
+        ),
+      ).toEqual(replacementSkill);
+      expect(
+        resolveActiveSkill(
+          "Continue",
+          [skill],
+          reservedNames,
+          "removed-skill",
+        ),
       ).toBeUndefined();
       expect(formatSkillInstructions(skill)).toContain(
         "Follow the workflow.",

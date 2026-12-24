@@ -4,6 +4,7 @@ import { Spinner } from "./spinner";
 import { usePromptConfig } from "../providers/prompt-config";
 import { TextArea } from "./textarea";
 import { useTheme } from "../providers/theme";
+import { useKeyboardLayer } from "../providers/keyboard-layer";
 
 declare const OREY_VERSION: string | undefined;
 const version = typeof OREY_VERSION === "string" ? OREY_VERSION : "dev";
@@ -27,6 +28,7 @@ export function SessionShell({
 }: Props) {
   const { mode } = usePromptConfig();
   const { colors } = useTheme();
+  const { selectionHint } = useKeyboardLayer();
 
   const cleanChildren = Children.toArray(children).filter(
     (child) => typeof child !== "string",
@@ -70,7 +72,9 @@ export function SessionShell({
               {interruptible ? <text>esc to interrupt</text> : null}
             </>
           ) : (
-            <text attributes={TextAttributes.DIM}>{process.cwd()}</text>
+            <text attributes={TextAttributes.DIM}>
+              {selectionHint ?? process.cwd()}
+            </text>
           )}
         </box>
         <text attributes={TextAttributes.DIM}>v{version}</text>

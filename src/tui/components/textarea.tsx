@@ -519,7 +519,13 @@ export function TextArea({ onSubmit, disabled = false }: Props) {
             }
             keyBindings={TEXTAREA_KEY_BINDINGS}
             onContentChange={handleTextareaContentChange}
-            placeholder={`Ask anything... "Explain the architecture"`}
+            placeholder={
+              mode === "agent"
+                ? `Describe what you'd like me to build or change`
+                : mode === "plan"
+                  ? `Describe a goal you'd like me to plan`
+                  : `Ask anything... "Explain the architecture"`
+            }
           />
           <StatusBar />
         </box>

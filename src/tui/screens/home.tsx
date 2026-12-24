@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { usePromptConfig } from "../providers/prompt-config";
 import { TextAttributes } from "@opentui/core";
 import { useTheme } from "../providers/theme";
+import { useKeyboardLayer } from "../providers/keyboard-layer";
 
 declare const OREY_VERSION: string | undefined;
 const version = typeof OREY_VERSION === "string" ? OREY_VERSION : "dev";
@@ -13,6 +14,7 @@ export const Home = () => {
   const navigate = useNavigate();
   const promptConfig = usePromptConfig();
   const { colors } = useTheme();
+  const { selectionHint } = useKeyboardLayer();
 
   const handleSubmit = useCallback(
     (text: string) => {
@@ -53,7 +55,9 @@ export const Home = () => {
         justifyContent="space-between"
         alignItems="center"
       >
-        <text attributes={TextAttributes.DIM}>{process.cwd()}</text>
+        <text attributes={TextAttributes.DIM}>
+          {selectionHint ?? process.cwd()}
+        </text>
         <text attributes={TextAttributes.DIM}>v{version}</text>
       </box>
     </box>

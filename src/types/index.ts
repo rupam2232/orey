@@ -47,5 +47,6 @@ export type Message = {
             path: string;
             kind: "file" | "directory";
         }>;
+        activeSkill?: string;
     };
 };

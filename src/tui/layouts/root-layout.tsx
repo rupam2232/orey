@@ -11,15 +11,15 @@ export function RootLayout(): ReactNode {
   return (
     <TerminalDimensionsProvider>
       <ThemeProvider>
-        <KeyboardLayerProvider>
-          <ToastProvider>
+        <ToastProvider>
+          <KeyboardLayerProvider>
             <PromptConfigProvider>
               <DialogProvider>
                 <Outlet />
               </DialogProvider>
             </PromptConfigProvider>
-          </ToastProvider>
-        </KeyboardLayerProvider>
+          </KeyboardLayerProvider>
+        </ToastProvider>
       </ThemeProvider>
     </TerminalDimensionsProvider>
   );
