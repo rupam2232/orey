@@ -70,13 +70,13 @@ export function McpServerForm({
 
   const focusTargets: Array<RefObject<InputRenderable | null> | null> =
     type === "local"
-      ? [nameRef, null, commandRef, argsRef, cwdRef, envRef, toolsRef]
-      : [nameRef, null, urlRef, headersRef, toolsRef];
+      ? [null, nameRef, commandRef, argsRef, cwdRef, envRef, toolsRef]
+      : [null, nameRef, urlRef, headersRef, toolsRef];
 
   const focusControl = useCallback(
     (index: number) => {
       setFocusIndex(index);
-      if (index === 1) {
+      if (index === 0) {
         transportRef.current?.focus();
         if (transportRef.current) {
           scrollRef.current?.scrollChildIntoView(transportRef.current.id);
@@ -93,13 +93,13 @@ export function McpServerForm({
   );
 
   const blurInputForScroll = useCallback(() => {
-    if (focusIndex < 0 || focusIndex === 1) return;
+    if (focusIndex < 0 || focusIndex === 0) return;
     focusTargets[focusIndex]?.current?.blur();
     setFocusIndex(-1);
   }, [focusIndex, focusTargets]);
 
   useEffect(() => {
-    if (focusIndex === 1) {
+    if (focusIndex === 0) {
       transportRef.current?.focus();
       if (transportRef.current) {
         scrollRef.current?.scrollChildIntoView(transportRef.current.id);
@@ -234,10 +234,10 @@ export function McpServerForm({
   return (
     <box flexDirection="column" gap={1}>
       <box flexDirection="row" justifyContent="space-between" flexWrap="wrap">
-        <text attributes={TextAttributes.BOLD} fg={colors.primary}>
+        <text attributes={TextAttributes.BOLD}>
           {initial ? `EDIT MCP · ${initial[0]}` : "ADD MCP SERVER"}
         </text>
-        <text fg={colors.secondary}>Connection settings</text>
+        <text>Connection settings</text>
       </box>
       <scrollbox
         ref={scrollRef}
@@ -246,28 +246,13 @@ export function McpServerForm({
         paddingRight={1}
       >
         <box flexDirection="column" gap={1}>
-          <FormField
-            label="Server name"
-            focused={focusIndex === 0}
-            colors={colors}
-          >
-            <input
-              ref={nameRef}
-              focused={focusIndex === 0}
-              onMouseDown={() => setFocusIndex(0)}
-              onSubmit={save}
-              placeholder="my-server"
-              maxLength={128}
-              {...inputColors(colors)}
-            />
-          </FormField>
           <box flexDirection="column" gap={1}>
-            <text attributes={TextAttributes.BOLD} fg={colors.secondary}>
-              CONNECTION TYPE
+            <text attributes={TextAttributes.BOLD} fg={colors.primary}>
+              Connection type
             </text>
             <tab-select
               ref={transportRef}
-              focused={focusIndex === 1}
+              focused={focusIndex === 0}
               options={MCP_TRANSPORT_OPTIONS}
               tabWidth={20}
               showDescription={false}
@@ -279,7 +264,7 @@ export function McpServerForm({
               selectedBackgroundColor={colors.primary}
               selectedTextColor={colors.selectedText ?? colors.background}
               onMouseDown={(event) => {
-                setFocusIndex(1);
+                setFocusIndex(0);
                 const index = Math.floor(
                   (event.x - (transportRef.current?.screenX ?? event.x)) / 20,
                 );
@@ -300,10 +285,22 @@ export function McpServerForm({
                 }
               }}
             />
-            <text>
-              ←/→ <span attributes={TextAttributes.DIM}>choose</span>
-            </text>
           </box>
+          <FormField
+            label="Server name"
+            focused={focusIndex === 1}
+            colors={colors}
+          >
+            <input
+              ref={nameRef}
+              focused={focusIndex === 1}
+              onMouseDown={() => setFocusIndex(1)}
+              onSubmit={save}
+              placeholder="my-server"
+              maxLength={128}
+              {...inputColors(colors)}
+            />
+          </FormField>
           {type === "local" ? (
             <>
               <FormField
@@ -464,7 +461,7 @@ function FormField({
 }) {
   return (
     <box flexDirection="column" gap={1}>
-      <text attributes={TextAttributes.BOLD} fg={colors.secondary}>
+      <text attributes={TextAttributes.BOLD} fg={colors.primary}>
         {label}
       </text>
       <box
