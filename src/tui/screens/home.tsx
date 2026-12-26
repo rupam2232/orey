@@ -44,14 +44,6 @@ export const Home = () => {
       <Banner text="orey" />
       <box width="100%" maxWidth={80}>
         <TextArea onSubmit={handleSubmit} />
-        <box flexDirection="row" justifyContent="space-between" alignItems="center" paddingTop={1}>
-        <text attributes={TextAttributes.DIM}>
-          {selectionHint ?? process.cwd()}
-        </text>
-          <text>
-            tab <span attributes={TextAttributes.DIM}>agents</span>
-          </text>
-        </box>
       </box>
       <box
         width="100%"
@@ -60,10 +52,19 @@ export const Home = () => {
         paddingX={2}
         paddingY={1}
         flexDirection="row"
-        justifyContent="flex-end"
+        justifyContent="space-between"
         alignItems="center"
       >
-        <text attributes={TextAttributes.DIM}>v{version}</text>
+        <text attributes={TextAttributes.DIM}>
+          {selectionHint ?? process.cwd()}
+        </text>
+        <box flexDirection="row" alignItems="center" gap={2}>
+          <text>
+            tab{" "}
+            <span attributes={TextAttributes.DIM}>agents</span>
+          </text>
+          <text attributes={TextAttributes.DIM}>v{version}</text>
+        </box>
       </box>
     </box>
   );

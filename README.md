@@ -1,7 +1,7 @@
 <h1 align="center">Orey</h1>
 
 <p align="center">
-  <b>The open-source, local AI coding agent for the terminal.</b>
+  <b>The open-source AI coding agent for your terminal.</b>
 </p>
 
 <p align="center">
@@ -11,20 +11,25 @@
   <a href="https://github.com/sponsors/rupam2232"><img src="https://img.shields.io/badge/sponsor-rupam2232-ea4aaa?logo=github-sponsors" alt="Sponsor"/></a>
 </p>
 
-Orey is a terminal-native AI coding agent for understanding repositories, planning implementation work, and making changes you can review directly in chat.
+<p align="center">
+  <img style="border-radius: 10px" src="https://raw.githubusercontent.com/rupam2232/orey/main/.github/assets/orey.png" alt="Orey start screen in the terminal" width="100%" />
+</p>
 
-It combines read-only codebase intelligence, structured planning, and an agent that can inspect files, apply edits, and run shell commands or direct URL requests only after approval.
+Orey is an open-source, terminal-native AI coding agent for understanding repositories, planning implementation work, and making changes you can review directly in terminal chat.
+
+It combines read-only codebase intelligence and structured planning with an Agent that can inspect files and apply edits. Shell commands, MCP calls, and direct URL requests require approval.
 
 ## Highlights
 
 - Terminal-first workflow built with OpenTUI.
+- Streaming AI responses from your selected AI provider.
 - Agent mode with inline file-change diffs and per-action revert.
 - Approval prompts before shell commands, direct URL requests, and MCP calls.
 - Plan mode for structured implementation planning.
 - Ask mode for read-only codebase questions.
 - OpenRouter, OpenAI, Anthropic, Google, and xAI model selection from inside the terminal UI.
 - Supports multiple themes with live preview and persistent selection.
-- Optional Firecrawl web search and crawling.
+- Optional web search and crawling with Firecrawl.
 - MCP server tools in Agent mode, with approval before each call.
 - Persistent local sessions and configuration under `~/.orey`.
 - Native binaries for Linux, macOS, and Windows.
@@ -37,7 +42,7 @@ The npm package is named `orey-ai`. The command is named `orey`:
 
 ```bash
 npm install -g orey-ai
-orey --version #ensure that orey is installed correctly
+orey --version # Verify the installation
 ```
 
 The package installs the native binary for your operating system and CPU architecture automatically.
@@ -52,29 +57,29 @@ You can also download a standalone binary from the [releases page](https://githu
 | Linux ARM64 | `orey-linux-arm64.tar.gz` |
 | Linux x64 musl | `orey-linux-x64-musl.tar.gz` |
 | Linux ARM64 musl | `orey-linux-arm64-musl.tar.gz` |
+| Linux x64 baseline | `orey-linux-x64-baseline.tar.gz` |
+| Linux x64 baseline musl | `orey-linux-x64-baseline-musl.tar.gz` |
 | macOS Intel | `orey-darwin-x64.zip` |
 | macOS Apple Silicon | `orey-darwin-arm64.zip` |
+| macOS Intel baseline | `orey-darwin-x64-baseline.zip` |
 | Windows x64 | `orey-windows-x64.zip` |
 | Windows ARM64 | `orey-windows-arm64.zip` |
+| Windows x64 baseline | `orey-windows-x64-baseline.zip` |
 
-Extract the archive and run the binary:
+The x64 baseline builds are for older processors without AVX2. Extract the
+matching archive and run the binary:
 
 ```bash
 ./orey
 ```
 
-Release archives are standalone binaries, not operating-system installers. To run `orey` from any directory, place the extracted binary in a directory on your `PATH`.
+On Windows PowerShell, run:
 
-### From source
-
-For development, install [Bun](https://bun.sh/) and run Orey directly from the repository:
-
-```bash
-git clone https://github.com/rupam2232/orey.git
-cd orey
-bun install
-bun run dev
+```powershell
+.\orey.exe
 ```
+
+Release archives are standalone binaries, not operating-system installers. They include the Bun runtime, so you don't need Bun or Node.js installed separately. To run `orey` from any directory, place the extracted binary in a directory on your `PATH`.
 
 ## Update
 
@@ -109,7 +114,7 @@ On the first run:
 2. Select a provider.
 3. Enter that provider's API key.
 4. Choose a model.
-5. Return to the prompt and describe what you want to do.
+5. Return to the home page and describe what you want to do.
 
 Orey stores local configuration in:
 
@@ -133,7 +138,7 @@ Orey includes three focused modes:
 | **Plan** | Inspect the workspace and create an implementation plan; no file edits, shell, or MCP tools |
 | **Ask** | Answer questions with read-only workspace access; no file edits, shell, or MCP tools |
 
-Use `/modes` to switch modes.
+Use `/modes` or press **Tab** to switch modes.
 
 ## Commands
 
@@ -143,9 +148,9 @@ Type `/` in the prompt to open the command menu.
 /new       Start a new session
 /modes     Switch between Agent, Plan, and Ask modes
 /models    Configure the provider, API key, and model
-/theme     Preview and choose the terminal color theme
-/web       Configure Firecrawl web access
 /mcp       Manage configured MCP servers
+/themes     Preview and choose the terminal color theme
+/web       Configure Firecrawl web access
 /sessions  Browse previous local sessions
 /exit      Quit Orey
 ```
@@ -166,15 +171,14 @@ commands and MCP tools remain separate capabilities that require user approval.
 
 ## Themes
 
-Use `/theme` from the home screen or inside a session to open the theme selector.
+Use `/themes` from the home screen or inside a session to open the theme selector.
 
-Use the arrow keys or mouse to preview a theme. The interface updates immediately,
-including the prompt, dialogs, menus, markdown responses, and syntax highlighting.
+Use the arrow keys or mouse to preview a theme. The interface updates immediately.
 Press **Enter** to save the selected theme. Closing the selector without confirming
 restores the previously saved theme. The selection is stored in
 `~/.orey/config.json` and is restored the next time Orey starts.
 
-## Model Provider
+## Model Providers
 
 Orey supports [OpenRouter](https://openrouter.ai/), [OpenAI](https://openai.com/), [Anthropic](https://www.anthropic.com/), [Google AI](https://ai.google.dev/), and [xAI](https://x.ai/).
 
@@ -243,7 +247,7 @@ descriptions to the model for relevance matching; it reads the full instructions
 when a skill is explicitly invoked or the model selects it. An explicitly
 invoked skill remains active for related follow-up prompts in the same session;
 invoking another skill switches the active skill. Skill instructions do not grant
-permission to run scripts or other non-revertable actions without manual user approval.
+permission to run scripts or other irreversible actions without manual user approval.
 
 ## MCP Servers
 
@@ -260,40 +264,47 @@ Press **O** in `/mcp` to open the raw JSON file in your operating system's
 default editor. You can also edit it manually; local servers use the `local`
 type and start as child processes, while remote servers use the `http` type:
 
+Example only; replace the names and placeholder values with details for your
+MCP servers:
+
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "example-local-server": {
       "type": "local",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "C:\\coding\\your-project"
-      ],
+      "command": "<your-local-server-command>",
+      "args": ["<server-argument>"],
+      "env": {
+        "SERVICE_API_KEY": "${API_KEY}"
+      },
+      "enabled": true,
       "tools": ["*"]
     },
-    "stitch": {
+    "example-remote-server": {
       "type": "http",
-      "url": "https://stitch.example.com/mcp",
+      "url": "https://example.com/mcp",
       "headers": {
-        "X-Api-Key": "${STITCH_API_KEY}"
+        "X-Api-Key": "${API_KEY}"
       },
+      "enabled": true,
       "tools": ["*"]
     }
   }
 }
 ```
 
-Set environment variables before launching Orey so values like
-`${STITCH_API_KEY}` can be resolved. Avoid putting API keys directly in the
-config file. Each server can optionally set `"enabled": false` to disable it,
-and `tools` can be `"*"` or a list of allowed tool names. When omitted,
-`tools` defaults to `"*"`.
+MCP settings are stored locally, so you can put
+API keys directly in the file if you prefer. To supply a key through an
+environment variable instead, use a `${VARIABLE_NAME}` reference in a local
+server's `env` value or a remote server's `headers` value. For example,
+`${API_KEY}` is resolved from the `API_KEY` environment variable when Orey
+connects to the server; set that variable in the environment before launching
+Orey. Variable references are supported in these `env` and `headers` values.
 
-In `/mcp`, select a server and press **Enter** to enable or disable it, **T** to
-test its connection and report its tools, **A** to add, **E** to edit, **D** to
-remove, **O** to open the raw config, or **R** to reload changes made externally.
+Each server can optionally set `"enabled": false` to disable it, and `tools`
+can be `"*"` or a list of allowed tool names. When omitted, all server tools are
+allowed.
+
 MCP tools are available in **Agent** mode only. Orey asks
 for approval before every MCP call. Each tool gets one provider-compatible name
 that Orey uses for model calls, chat history, and approval cards. For example,
@@ -306,7 +317,8 @@ tool arguments and results may be saved with the session. MCP connections time
 out after 30 seconds; tool calls time out after 60 seconds and their output is
 capped.
 
-Only configure MCP servers you trust. Local entries execute the configured
+> [!WARNING]
+> Only configure MCP servers you trust. Local entries execute the configured
 command, and remote entries send requests and configured headers to the
 configured server. Orey rejects redirects and requires HTTPS for non-local HTTP
 servers. The HTTP transport does not provide DNS-rebinding or private-network
@@ -327,11 +339,11 @@ Orey is free to use. There is no Orey subscription, usage fee, or hosted account
 
 Privacy is a core part of Orey:
 
-- **Your keys, your accounts:** You provide and manage your own AI provider and optional Firecrawl API keys.
+- **Your keys, your accounts:** You provide and manage your own AI provider and Firecrawl API keys.
 - **Local storage:** Configuration and session data are stored locally under `~/.orey`.
 - **No Orey backend:** Orey does not send your data to an Orey-owned server, private database, or hosted storage service.
 - **No tracking:** Orey does not include analytics, telemetry, or usage tracking.
-- **Explicit model requests:** Repository content and prompts leave your machine only when they are needed for a request to the AI model you selected. Model providers then handles that data under its own policies.
+- **Explicit model requests:** Repository content and prompts leave your machine only when they are needed for a request to the AI model you selected. Model providers then handle that data under their own policies.
 - **Firecrawl requests:** Web search and crawling use your Firecrawl account and are subject to Firecrawl's policies.
 - **MCP servers:** Configured servers run locally or receive requests from Orey. Review the server configuration and requested tool arguments before approving a call.
 - **Direct URL requests:** `fetch_url` contacts the requested site directly after you approve each request. Redirects are followed, and the destination site may receive the request.

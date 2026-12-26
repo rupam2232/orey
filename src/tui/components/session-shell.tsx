@@ -69,7 +69,12 @@ export function SessionShell({
           {loading ? (
             <>
               <Spinner mode={mode} />
-              {interruptible ? <text>esc to interrupt</text> : null}
+              {interruptible ? (
+                <text>
+                  esc{" "}
+                  <span attributes={TextAttributes.DIM}>interrupt</span>
+                </text>
+              ) : null}
             </>
           ) : (
             <text attributes={TextAttributes.DIM}>
@@ -77,7 +82,13 @@ export function SessionShell({
             </text>
           )}
         </box>
-        <text attributes={TextAttributes.DIM}>v{version}</text>
+        <box flexDirection="row" alignItems="center" gap={2}>
+          <text>
+            tab{" "}
+            <span attributes={TextAttributes.DIM}>agents</span>
+          </text>
+          <text attributes={TextAttributes.DIM}>v{version}</text>
+        </box>
       </box>
     </box>
   );
