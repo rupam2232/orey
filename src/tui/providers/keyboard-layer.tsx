@@ -5,8 +5,11 @@ import React, {
   useCallback,
   useRef,
   useMemo,
+  useEffect,
 } from "react";
+import { CliRenderEvents } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
+import { useToast } from "./toast";
 
 type Responder = () => boolean;
 
@@ -15,6 +18,7 @@ type KeyboardLayerContextValue = {
   pop: (id: string) => void;
   isTopLayer: (id: string) => boolean;
   setResponder: (id: string, responder: Responder | null) => void;
+  selectionHint: string | null;
 };
 
 const KeyboardLayerContext = createContext<KeyboardLayerContextValue | null>(
@@ -32,6 +36,25 @@ export function KeyboardLayerProvider({
 
   const responders = useRef<Map<string, Responder>>(new Map());
   const renderer = useRenderer();
+  const [selectionHint, setSelectionHint] = useState<string | null>(null);
+  const selectedTextRef = useRef<string | null>(null);
+  const toast = useToast();
+
+  useEffect(() => {
+    const updateSelection = () => {
+      const selectedText = renderer.getSelection()?.getSelectedText() ?? "";
+      selectedTextRef.current = selectedText.length > 0 ? selectedText : null;
+      setSelectionHint(
+        selectedTextRef.current ? "Press C to copy selected text" : null,
+      );
+    };
+
+    renderer.on(CliRenderEvents.SELECTION, updateSelection);
+    updateSelection();
+    return () => {
+      renderer.off(CliRenderEvents.SELECTION, updateSelection);
+    };
+  }, [renderer]);
 
   const push = useCallback((id: string, responder?: Responder) => {
     if (responder) {
@@ -70,6 +93,26 @@ export function KeyboardLayerProvider({
   );
 
   useKeyboard((key) => {
+    const isBaseLayer = stackRef.current[stackRef.current.length - 1] === "base";
+    if (
+      isBaseLayer &&
+      !key.ctrl &&
+      !key.meta &&
+      !key.option &&
+      key.name.toLowerCase() === "c" &&
+      selectedTextRef.current
+    ) {
+      key.preventDefault();
+      try {
+        const copied = renderer.copyToClipboardOSC52(selectedTextRef.current);
+        toast.show({message: copied ? "Copied selected text to clipboard" : "Clipboard copy isn't available in this terminal", variant: copied ? "success" : "error"});
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        toast.show({message: `Clipboard copy failed: ${message}`, variant: "error"});
+      }
+      return;
+    }
+
     if (!key.ctrl || key.name !== "c") return;
 
     const currentStack = stackRef.current;
@@ -89,8 +132,9 @@ export function KeyboardLayerProvider({
       pop,
       isTopLayer,
       setResponder,
+      selectionHint,
     }),
-    [push, pop, isTopLayer, setResponder],
+    [push, pop, isTopLayer, setResponder, selectionHint],
   );
 
   return (

@@ -1,33 +1,36 @@
-import { TextAttributes } from "@opentui/core";
+import { pathToFiletype, TextAttributes } from "@opentui/core";
+import { useSyntaxStyle } from "./syntax-style";
 
 type Props = {
-  type: "create_file" | "modify_file" | "delete_file" | "create_folder";
+  type:
+    | "create_file"
+    | "modify_file"
+    | "delete_file"
+    | "create_folder"
+    | "read_file";
   path: string;
   patch?: string;
+  isDiff?: boolean;
+  code?: string;
 };
 
-const FILETYPE_BY_EXT: Record<string, string> = {
-  ".ts": "typescript",
-  ".tsx": "typescript",
-  ".js": "javascript",
-  ".jsx": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".json": "json",
-  ".md": "markdown",
-  ".css": "css",
-  ".html": "html",
-  ".yml": "yaml",
-  ".yaml": "yaml",
-  ".toml": "toml",
-};
+const SUPPORTED_FILETYPES = new Set([
+  "javascript",
+  "javascriptreact",
+  "typescript",
+  "typescriptreact",
+  "markdown",
+  "zig",
+]);
 
-function filetypeFor(path: string): string | undefined {
-  const dot = path.lastIndexOf(".");
-  return dot < 0 ? undefined : FILETYPE_BY_EXT[path.slice(dot).toLowerCase()];
+export function filetypeFor(path: string): string | undefined {
+  const filetype = pathToFiletype(path);
+  return filetype && SUPPORTED_FILETYPES.has(filetype) ? filetype : undefined;
 }
 
-export function CodeOutput({ type, path, patch }: Props) {
+export function CodeOutput({ type, path, patch, isDiff = true, code }: Props) {
+  const syntaxStyle = useSyntaxStyle();
+
   if (type === "create_folder") {
     return (
       <box paddingLeft={1}>
@@ -36,16 +39,39 @@ export function CodeOutput({ type, path, patch }: Props) {
     );
   }
 
-  return (
-    <box width="100%">
-      <diff
-        diff={patch ?? ""}
-        filetype={filetypeFor(path)}
-        wrapMode="word"
-        showLineNumbers
-        view="unified"
-        width="100%"
-      />
-    </box>
-  );
+  if (isDiff && patch) {
+    return (
+      <box width="100%">
+        <diff
+          diff={patch ?? ""}
+          filetype={filetypeFor(path)}
+          syntaxStyle={syntaxStyle}
+          wrapMode="word"
+          showLineNumbers
+          view="unified"
+          width="100%"
+        />
+      </box>
+    );
+  } else if (code) {
+    return (
+      <box width="100%">
+        <code
+          content={code}
+          filetype={filetypeFor(path)}
+          syntaxStyle={syntaxStyle}
+          wrapMode="word"
+          width="100%"
+        />
+      </box>
+    );
+  } else {
+    return (
+      <box>
+        <text attributes={TextAttributes.DIM}>
+          No output available for: {path}
+        </text>
+      </box>
+    );
+  }
 }

@@ -31,6 +31,24 @@ export type ThemeColors = {
   warning?: string;
   info?: string;
   selectedText?: string;
+  codeText?: string;
+  codeComment?: string;
+  codePunctuation?: string;
+  codeKeyword?: string;
+  codeOperator?: string;
+  codeString?: string;
+  codeEscape?: string;
+  codeNumber?: string;
+  codeConstant?: string;
+  codeFunction?: string;
+  codeConstructor?: string;
+  codeVariable?: string;
+  codeParameter?: string;
+  codeProperty?: string;
+  codeType?: string;
+  codeTag?: string;
+  codeAttribute?: string;
+  codeLabel?: string;
 };
 
 export type OreyConfig = {

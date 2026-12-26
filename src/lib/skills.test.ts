@@ -8,6 +8,7 @@ import {
   formatSkillCatalog,
   formatSkillInstructions,
   readSkillResource,
+  resolveActiveSkill,
 } from "./skills";
 
 function createTempDirectory(): string {
@@ -169,6 +170,34 @@ describe("Agent Skills", () => {
       expect(
         findSkillInvocation("/new", [skill], reservedNames),
       ).toBeUndefined();
+      expect(
+        resolveActiveSkill("/test-changes", [skill], reservedNames),
+      ).toEqual(skill);
+      expect(
+        resolveActiveSkill(
+          "Continue the same task",
+          [skill],
+          reservedNames,
+          skill.name,
+        ),
+      ).toEqual(skill);
+      const replacementSkill = { ...skill, name: "release-notes" };
+      expect(
+        resolveActiveSkill(
+          "/release-notes",
+          [skill, replacementSkill],
+          reservedNames,
+          skill.name,
+        ),
+      ).toEqual(replacementSkill);
+      expect(
+        resolveActiveSkill(
+          "Continue",
+          [skill],
+          reservedNames,
+          "removed-skill",
+        ),
+      ).toBeUndefined();
       expect(formatSkillInstructions(skill)).toContain(
         "Follow the workflow.",
       );
@@ -207,6 +236,41 @@ describe("Agent Skills", () => {
       ]);
       expect(discovery.issues[0]).toContain("Invalid skill at");
       expect(discovery.issues[0]).toContain("description");
+    } finally {
+      fs.rmSync(tempDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("does not load workspace skills excluded by the root gitignore", () => {
+    const tempDirectory = createTempDirectory();
+    const workspace = path.join(tempDirectory, "workspace");
+    const skillsRoot = path.join(workspace, ".agents", "skills");
+    fs.mkdirSync(skillsRoot, { recursive: true });
+    fs.writeFileSync(
+      path.join(workspace, ".gitignore"),
+      ".agents/skills/ignored-skill/\n",
+    );
+    writeSkill(
+      skillsRoot,
+      "ignored-skill",
+      "ignored-skill",
+      "This skill must not be loaded.",
+    );
+    writeSkill(
+      skillsRoot,
+      "visible-skill",
+      "visible-skill",
+      "This skill remains available.",
+    );
+
+    try {
+      const discovery = discoverSkills(
+        workspace,
+        path.join(tempDirectory, "home"),
+      );
+      expect(discovery.skills.map((skill) => skill.name)).toEqual([
+        "visible-skill",
+      ]);
     } finally {
       fs.rmSync(tempDirectory, { recursive: true, force: true });
     }

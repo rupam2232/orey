@@ -1,3 +1,5 @@
+import { DEFAULT_AGENT_EXCLUDE_PATTERNS } from "@/lib/workspace-path-policy";
+
 export type ActionType =
   | "create_file"
   | "modify_file"
@@ -53,15 +55,7 @@ export interface AgentConfig {
 
 export const defaultAgentConfig = (): AgentConfig => ({
   codebasePath: process.cwd(),
-  excludePatterns: [
-    "node_modules",
-    ".git",
-    "dist",
-    "build",
-    ".next",
-    "*.log",
-    ".env*",
-  ],
+  excludePatterns: [...DEFAULT_AGENT_EXCLUDE_PATTERNS],
   tools: {
     allowShellExecution: true,
     allowFileModification: true,

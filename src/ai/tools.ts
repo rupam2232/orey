@@ -11,13 +11,14 @@ import { readConfig } from "@/lib/config";
 
 function getClient(): Firecrawl {
   const cfg = readConfig();
+  if (cfg.webSearchEnabled !== true) {
+    throw new Error("Web search is disabled. Use '/web' command to enable it.");
+  }
   const key = cfg.firecrawlApiKey || "";
   if (!key)
     throw new Error(
       "Firecrawl API key not configured. Use '/web' command to set it.",
     );
-  if (cfg.webSearchEnabled === false)
-    throw new Error("Web search is disabled. Use '/web' command to enable it.");
   return new Firecrawl({ apiKey: key });
 }
 
@@ -138,6 +139,7 @@ export function createWebTools(
 export function createAgentTools(
   executor: ToolExecutor,
   requestApproval: ToolApprovalHandler,
+  options: { readOnly?: boolean } = {},
 ) {
   return {
     read_file: tool({
@@ -162,42 +164,48 @@ export function createAgentTools(
         executor.readFile(p, start_line, end_line),
     }),
 
-    create_file: tool({
-      description:
-        "Create a new file with the given content. Use a path relative to the project root.",
-      inputSchema: z.object({
-        path: z.string().describe("Relative file path"),
-        content: z.string().describe("Content to write to the file"),
-      }),
-      execute: async ({ path: p, content }) => executor.createFile(p, content),
-    }),
+    ...(options.readOnly
+      ? {}
+      : {
+          create_file: tool({
+            description:
+              "Create a new file with the given content. Use a path relative to the project root.",
+            inputSchema: z.object({
+              path: z.string().describe("Relative file path"),
+              content: z.string().describe("Content to write to the file"),
+            }),
+            execute: async ({ path: p, content }) =>
+              executor.createFile(p, content),
+          }),
 
-    modify_file: tool({
-      description:
-        "A full-file replacement for an existing file. Use a path relative to the project root.",
-      inputSchema: z.object({
-        path: z.string().describe("Relative file path"),
-        content: z.string().describe("Complete new file contents"),
-      }),
-      execute: async ({ path: p, content }) => executor.modifyFile(p, content),
-    }),
+          modify_file: tool({
+            description:
+              "A full-file replacement for an existing file. Use a path relative to the project root.",
+            inputSchema: z.object({
+              path: z.string().describe("Relative file path"),
+              content: z.string().describe("Complete new file contents"),
+            }),
+            execute: async ({ path: p, content }) =>
+              executor.modifyFile(p, content),
+          }),
 
-    delete_file: tool({
-      description: "Delete a file. Use a path relative to the project root.",
-      inputSchema: z.object({
-        path: z.string().describe("Relative file path"),
-      }),
-      execute: async ({ path: p }) => executor.deleteFile(p),
-    }),
+          delete_file: tool({
+            description: "Delete a file. Use a path relative to the project root.",
+            inputSchema: z.object({
+              path: z.string().describe("Relative file path"),
+            }),
+            execute: async ({ path: p }) => executor.deleteFile(p),
+          }),
 
-    create_folder: tool({
-      description:
-        "Create a directory tree (folder). Uses mkdir -p on apply. Use a path relative to the project root.",
-      inputSchema: z.object({
-        path: z.string().describe("Relative directory path"),
-      }),
-      execute: async ({ path: p }) => executor.createFolder(p),
-    }),
+          create_folder: tool({
+            description:
+              "Create a directory tree (folder). Uses mkdir -p on apply. Use a path relative to the project root.",
+            inputSchema: z.object({
+              path: z.string().describe("Relative directory path"),
+            }),
+            execute: async ({ path: p }) => executor.createFolder(p),
+          }),
+        }),
 
     list_files: tool({
       description:
@@ -260,29 +268,39 @@ export function createAgentTools(
       execute: async ({ path: p }) => executor.analyzeCodebase(p),
     }),
 
-    execute_shell: tool({
-      description:
-        "Run a shell command in the workspace after the user approves this invocation. Use with care.",
-      inputSchema: z.object({
-        command: z.string().describe("Single command; runs with shell: true"),
-      }),
-      execute: async ({ command }, { toolCallId, abortSignal }) => {
-        if (!executor.shellExecutionAllowed) {
-          throw new Error("Shell execution disabled");
-        }
-        const decision: ToolApprovalDecision = await requestApproval({
-          toolName: "execute_shell",
-          toolCallId,
-          command,
-          cwd: executor.workspacePath,
-          signal: abortSignal,
-        });
-        if (!decision.approved) {
-          return "The user rejected this execute_shell request. It was not executed.";
-        }
-        return executor.executeShell(command, decision.action, abortSignal);
-      },
-    }),
+    ...(options.readOnly
+      ? {}
+      : {
+          execute_shell: tool({
+            description:
+              "Run a shell command in the workspace after the user approves this invocation. Use with care.",
+            inputSchema: z.object({
+              command: z
+                .string()
+                .describe("Single command; runs with shell: true"),
+            }),
+            execute: async ({ command }, { toolCallId, abortSignal }) => {
+              if (!executor.shellExecutionAllowed) {
+                throw new Error("Shell execution disabled");
+              }
+              const decision: ToolApprovalDecision = await requestApproval({
+                toolName: "execute_shell",
+                toolCallId,
+                command,
+                cwd: executor.workspacePath,
+                signal: abortSignal,
+              });
+              if (!decision.approved) {
+                return "The user rejected this execute_shell request. It was not executed.";
+              }
+              return executor.executeShell(
+                command,
+                decision.action,
+                abortSignal,
+              );
+            },
+          }),
+        }),
 
     list_skills: tool({
       description:

@@ -8,6 +8,7 @@ import {
   formatSkillCatalog,
   readSkillResource,
 } from "@/lib/skills";
+import { WorkspacePathPolicy } from "@/lib/workspace-path-policy";
 
 type ApplyChangesInput = Pick<ActionLog, "type" | "path"> & {
   before?: string;
@@ -17,19 +18,27 @@ type ApplyChangesInput = Pick<ActionLog, "type" | "path"> & {
 const TEXT_FILE_DETECTION_SAMPLE_SIZE = 8192;
 
 export class ToolExecutor {
-  private overlay = new Map<string, string>();
-  private deleted = new Set<string>();
   private shellProcesses = new Map<ChildProcess, ActionLog>();
+  private pathPolicy: WorkspacePathPolicy;
   private readonly norm = (rel: string) =>
     path.posix.normalize(rel.split(path.sep).join("/")).replace(/^\.\//, "");
 
   constructor(
     private readonly tracker: ActionTracker,
     private config: AgentConfig,
-  ) {}
+  ) {
+    this.pathPolicy = new WorkspacePathPolicy(
+      config.codebasePath,
+      config.excludePatterns,
+    );
+  }
 
   updateConfig(config: AgentConfig): void {
     this.config = config;
+    this.pathPolicy = new WorkspacePathPolicy(
+      config.codebasePath,
+      config.excludePatterns,
+    );
   }
 
   get workspacePath(): string {
@@ -41,34 +50,15 @@ export class ToolExecutor {
   }
 
   private resolveSafe(rel: string): string {
-    const abs = path.resolve(this.config.codebasePath, rel);
-    const root = path.resolve(this.config.codebasePath);
-    const relCheck = path.relative(root, abs);
-    if (relCheck.startsWith("..") || path.isAbsolute(relCheck)) {
-      throw new Error(`Path escapes workspace: ${rel}`);
-    }
-    return abs;
+    return this.pathPolicy.resolveAllowedPath(rel);
   }
 
   private excluded(relPath: string): boolean {
-    const norm = this.norm(relPath);
-    const segments = norm.split("/");
-    const base = segments[segments.length - 1] ?? "";
-
-    for (const pat of this.config.excludePatterns) {
-      if (pat === "*.log" && base.endsWith(".log")) return true;
-      if (pat === ".env*" && base.startsWith(".env")) return true;
-      if (pat.includes("*")) continue;
-      if (segments.includes(pat) || norm === pat || norm.startsWith(`${pat}/`))
-        return true;
-    }
-    return false;
+    return this.pathPolicy.isExcluded(relPath);
   }
 
   private assertNotExcluded(rel: string, op: string): void {
-    if (this.excluded(rel)) {
-      throw new Error(`${op}: path is excluded by policy: ${rel}`);
-    }
+    this.pathPolicy.assertAllowed(rel, op);
   }
 
   private isProbablyTextFile(filePath: string): boolean {
@@ -106,10 +96,8 @@ export class ToolExecutor {
     }
   }
 
-  getEffectiveText(rel: string): string | undefined {
-    const key = this.norm(rel);
-    if (this.deleted.has(key)) return undefined;
-    if (this.overlay.has(key)) return this.overlay.get(key);
+  private readCurrentText(rel: string): string | undefined {
+    this.assertNotExcluded(rel, "read_file");
     const abs = this.resolveSafe(rel);
     if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return undefined;
     return fs.readFileSync(abs, "utf8");
@@ -173,7 +161,7 @@ export class ToolExecutor {
       throw new Error("File modification disabled");
     }
     this.assertNotExcluded(rel, "modify_file");
-    const before = this.getEffectiveText(rel);
+    const before = this.readCurrentText(rel);
     if (before === undefined) {
       throw new Error(`modify_file: file not found: ${rel}`);
     }
@@ -184,7 +172,6 @@ export class ToolExecutor {
       before,
       after: content,
     });
-    this.overlay.set(key, content);
     return `Modified file: ${key}`;
   }
 
@@ -193,13 +180,11 @@ export class ToolExecutor {
       throw new Error("File deletion disabled");
     }
     this.assertNotExcluded(rel, "delete_file");
-    const before = this.getEffectiveText(rel);
+    const before = this.readCurrentText(rel);
     if (before === undefined) {
       throw new Error(`delete_file: file not found: ${rel}`);
     }
     const key = this.norm(rel);
-    this.overlay.delete(key);
-    this.deleted.add(key);
     this.applyChanges({ type: "delete_file", path: key, before });
     return `Deleted file: ${key}`;
   }
@@ -395,6 +380,7 @@ export class ToolExecutor {
   }
 
   analyzeCodebase(rootRel: string): string {
+    this.assertNotExcluded(rootRel, "analyze_codebase");
     const rootAbs = this.resolveSafe(rootRel);
     if (!fs.existsSync(rootAbs)) {
       throw new Error(`analyze_codebase: not found: ${rootRel}`);
@@ -519,7 +505,9 @@ export class ToolExecutor {
   }
 
   listSkills(): string {
-    const out = formatSkillCatalog(discoverSkills(this.workspacePath));
+    const out = formatSkillCatalog(
+      discoverSkills(this.workspacePath, undefined, this.pathPolicy),
+    );
     this.tracker.log({
       type: "code_analysis",
       path: "skills",
@@ -530,12 +518,21 @@ export class ToolExecutor {
   }
 
   readSkill(name: string, file?: string): string {
-    const skill = discoverSkills(this.workspacePath).skills.find(
-      (candidate) => candidate.name === name,
-    );
+    const skill = discoverSkills(
+      this.workspacePath,
+      undefined,
+      this.pathPolicy,
+    ).skills.find((candidate) => candidate.name === name);
     if (!skill) throw new Error(`Unknown skill: ${name}`);
 
     const relativePath = file ?? "SKILL.md";
+    if (skill.scope === "workspace") {
+      const resourcePath = path.resolve(
+        path.dirname(skill.filePath),
+        relativePath,
+      );
+      this.pathPolicy.assertAbsoluteAllowed(resourcePath, "read_skill");
+    }
     const text = readSkillResource(skill, relativePath);
     this.tracker.log({
       type: "code_analysis",
@@ -548,6 +545,7 @@ export class ToolExecutor {
 
   private applyChanges({ type, path: p, before, after }: ApplyChangesInput) {
     try {
+      this.assertNotExcluded(p, type);
       if (type === "create_folder") {
         fs.mkdirSync(this.resolveSafe(p), { recursive: true });
       }
@@ -575,11 +573,6 @@ export class ToolExecutor {
     } catch (e) {
       throw new Error(String(e));
     }
-  }
-
-  clearStaging(): void {
-    this.overlay.clear();
-    this.deleted.clear();
   }
 
   shutdown(): void {
@@ -615,8 +608,8 @@ export class ToolExecutor {
   }
 
   private revertFileAction(action: ActionLog): void {
+    this.assertNotExcluded(action.path, "revert");
     const abs = this.resolveSafe(action.path);
-    const key = this.norm(action.path);
     const current = fs.existsSync(abs) && fs.statSync(abs).isFile()
       ? fs.readFileSync(abs, "utf8")
       : undefined;
@@ -628,8 +621,6 @@ export class ToolExecutor {
         throw new Error(`Cannot revert ${action.path}: file changed since the AI action`);
       }
       fs.rmSync(abs);
-      this.overlay.delete(key);
-      this.deleted.add(key);
       return;
     }
 
@@ -638,8 +629,6 @@ export class ToolExecutor {
         throw new Error(`Cannot revert ${action.path}: file changed since the AI action`);
       }
       fs.writeFileSync(abs, before ?? "", "utf8");
-      this.overlay.set(key, before ?? "");
-      this.deleted.delete(key);
       return;
     }
 
@@ -648,11 +637,10 @@ export class ToolExecutor {
     }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, before ?? "", "utf8");
-    this.overlay.set(key, before ?? "");
-    this.deleted.delete(key);
   }
 
   private revertFolderAction(action: ActionLog): void {
+    this.assertNotExcluded(action.path, "revert");
     if (action.details.reversible !== true) {
       throw new Error(`Cannot revert ${action.path}: folder existed before the AI action`);
     }
